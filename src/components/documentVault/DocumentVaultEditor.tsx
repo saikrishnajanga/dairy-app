@@ -482,7 +482,7 @@ export default function DocumentVaultEditor({
             <span>Vault</span>
           </button>
 
-          <span style={{ fontSize: '20px' }}>📘</span>
+          <span className="doc-editor-icon-badge" style={{ fontSize: '20px' }}>📘</span>
 
           <div className="doc-title-editor-wrap">
             <input
@@ -514,7 +514,7 @@ export default function DocumentVaultEditor({
           </div>
 
           {/* Real-time Save Status Pill */}
-          <div className={`doc-save-status-pill ${saveState}`}>
+          <div className={`doc-save-status-pill ${saveState}`} title={saveState}>
             <span className="doc-save-text-full">
               {saveState === 'saved'
                 ? '🟢 Saved to Vault'
@@ -533,6 +533,9 @@ export default function DocumentVaultEditor({
                 ? '🔴 Offline'
                 : '🟠 Draft'}
             </span>
+            <span className="doc-save-dot-mobile">
+              {saveState === 'saved' ? '🟢' : saveState === 'saving' ? '🟡' : saveState === 'error' ? '🔴' : '🟠'}
+            </span>
           </div>
         </div>
 
@@ -543,10 +546,10 @@ export default function DocumentVaultEditor({
             className="doc-ribbon-btn"
             onClick={() => setIsHistoryOpen(true)}
             title="Document Version History & Snapshots"
-            style={{ gap: '6px', padding: '0 10px', height: '32px' }}
+            style={{ gap: '4px', padding: '0 8px', height: '32px' }}
           >
             <span>🕒</span>
-            <span>History</span>
+            <span className="doc-btn-label">History</span>
           </button>
 
           {/* Export Dropdown */}
@@ -556,10 +559,10 @@ export default function DocumentVaultEditor({
               className="doc-ribbon-btn active"
               onClick={() => setShowExportMenu(!showExportMenu)}
               title="Export Document"
-              style={{ gap: '6px', padding: '0 12px', height: '32px', fontWeight: 600 }}
+              style={{ gap: '4px', padding: '0 8px', height: '32px', fontWeight: 600 }}
             >
               <span>📄</span>
-              <span>Export</span>
+              <span className="doc-btn-label">Export</span>
               <span style={{ fontSize: '10px' }}>▼</span>
             </button>
 
@@ -626,7 +629,7 @@ export default function DocumentVaultEditor({
           {/* Print Button */}
           <button
             type="button"
-            className="doc-ribbon-btn"
+            className="doc-ribbon-btn doc-print-btn"
             onClick={() => printDocument(title)}
             title="Print document (Ctrl+P)"
             style={{ width: '32px', height: '32px' }}
@@ -643,9 +646,10 @@ export default function DocumentVaultEditor({
               showToast('💾 Saved to Vault');
             }}
             title="Save changes (Ctrl+S)"
-            style={{ padding: '0 12px', height: '32px', fontWeight: 700 }}
+            style={{ gap: '4px', padding: '0 8px', height: '32px', fontWeight: 700 }}
           >
-            💾 Save
+            <span>💾</span>
+            <span className="doc-btn-label">Save</span>
           </button>
         </div>
       </header>

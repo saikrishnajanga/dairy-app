@@ -7,9 +7,26 @@
 /* ─── Root Variables & Theme Alignment ─── */
 .documents-screen,
 .document-vault-editor {
+  --doc-desk-bg: var(--bg, #14100e);
+  --doc-page-bg: var(--surface, #221b17);
+  --doc-page-text: var(--text, #fcf7ef);
+  --doc-page-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  --doc-page-border: var(--border, rgba(255, 255, 255, 0.1));
+  --doc-toolbar-bg: var(--surface, #1e1713);
+  --doc-toolbar-border: var(--border, rgba(255, 255, 255, 0.08));
+  --doc-ribbon-btn-hover: var(--surface-hover, #2c221b);
+  --doc-ribbon-btn-active: var(--surface-raised, #362a22);
+  --doc-accent: var(--primary, #f59e0b);
+  --doc-accent-soft: rgba(245, 158, 11, 0.18);
+  --doc-highlight: #fef08a;
+  --doc-ruler: var(--border, #362a22);
+}
+
+[data-theme='light'] .documents-screen,
+[data-theme='light'] .document-vault-editor {
   --doc-desk-bg: #eceff1;
   --doc-page-bg: #ffffff;
-  --doc-page-text: #1f2937;
+  --doc-page-text: #111827;
   --doc-page-shadow: 0 4px 18px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.04);
   --doc-page-border: #e2e8f0;
   --doc-toolbar-bg: #ffffff;
@@ -20,23 +37,6 @@
   --doc-accent-soft: rgba(37, 99, 235, 0.1);
   --doc-highlight: #fef08a;
   --doc-ruler: #cbd5e1;
-}
-
-[data-theme='dark'] .documents-screen,
-[data-theme='dark'] .document-vault-editor,
-.dark .documents-screen,
-.dark .document-vault-editor {
-  --doc-desk-bg: #0f172a;
-  --doc-page-bg: #ffffff; /* Pages stay paper-white for true Google Docs realism, or can be dark */
-  --doc-page-text: #1f2937;
-  --doc-page-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
-  --doc-page-border: #334155;
-  --doc-toolbar-bg: #1e293b;
-  --doc-toolbar-border: #334155;
-  --doc-ribbon-btn-hover: #334155;
-  --doc-ribbon-btn-active: #475569;
-  --doc-accent: #3b82f6;
-  --doc-accent-soft: rgba(59, 130, 246, 0.2);
 }
 
 /* ─── Dashboard Top Bar & Action Shelf ─── */
@@ -437,13 +437,12 @@
   display: none;
 }
 
-@media (max-width: 640px) {
-  .doc-save-text-full {
-    display: none;
-  }
-  .doc-save-text-short {
-    display: inline;
-  }
+.doc-save-dot-mobile {
+  display: none;
+}
+
+.doc-btn-label {
+  display: inline;
 }
 
 .doc-save-status-pill.saved {
@@ -601,8 +600,9 @@
   width: 100%;
   max-width: 816px; /* Standard 8.5" width at 96 DPI */
   min-height: 1056px; /* Standard 11" height at 96 DPI */
-  background: var(--doc-page-bg);
-  color: var(--doc-page-text);
+  background: var(--doc-page-bg) !important;
+  color: var(--doc-page-text) !important;
+  caret-color: var(--doc-accent, #f59e0b) !important;
   box-shadow: var(--doc-page-shadow);
   border: 1px solid var(--doc-page-border);
   border-radius: 3px;
@@ -631,6 +631,8 @@
   outline: none;
   text-align: left;
   direction: ltr;
+  color: var(--doc-page-text) !important;
+  caret-color: var(--doc-accent, #f59e0b) !important;
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
@@ -643,7 +645,7 @@
   font-weight: 800;
   margin: 16px 0 8px;
   line-height: 1.25;
-  color: #111827;
+  color: var(--doc-page-text) !important;
 }
 
 .doc-page-canvas h2 {
@@ -651,7 +653,7 @@
   font-weight: 700;
   margin: 14px 0 6px;
   line-height: 1.3;
-  color: #1f2937;
+  color: var(--doc-page-text) !important;
 }
 
 .doc-page-canvas h3 {
@@ -659,7 +661,14 @@
   font-weight: 600;
   margin: 12px 0 6px;
   line-height: 1.35;
-  color: #374151;
+  color: var(--doc-page-text) !important;
+}
+
+.doc-page-canvas p,
+.doc-page-canvas div,
+.doc-page-canvas span,
+.doc-page-canvas li {
+  color: var(--doc-page-text) !important;
 }
 
 .doc-page-canvas p {
@@ -1103,14 +1112,46 @@
   /* 2. Mobile Editor Topbar & Ribbon */
   .doc-editor-topbar {
     padding: max(8px, env(safe-area-inset-top, 8px)) max(10px, env(safe-area-inset-right, 10px)) 8px max(10px, env(safe-area-inset-left, 10px));
-    gap: 8px;
+    gap: 6px;
     flex-wrap: nowrap;
+  }
+
+  .doc-editor-icon-badge {
+    display: none !important;
+  }
+
+  .doc-print-btn {
+    display: none !important;
+  }
+
+  .doc-btn-label {
+    display: none !important;
+  }
+
+  .doc-save-text-full,
+  .doc-save-text-short {
+    display: none !important;
+  }
+
+  .doc-save-dot-mobile {
+    display: inline !important;
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .doc-save-status-pill {
+    padding: 2px 4px !important;
+    background: transparent !important;
+    border: none !important;
+    flex-shrink: 0;
   }
 
   .doc-topbar-left {
     min-width: 0;
     flex: 1;
-    gap: 6px;
+    gap: 4px;
+    display: flex;
+    align-items: center;
   }
 
   .doc-back-btn {
@@ -1122,6 +1163,9 @@
   .doc-title-editor-wrap {
     min-width: 0;
     flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .doc-title-input {
@@ -1129,21 +1173,21 @@
     max-width: 100%;
     width: 100%;
     padding: 2px 4px;
+    color: var(--text, #fcf7ef) !important;
   }
 
   .doc-topbar-right {
     gap: 4px;
     flex-shrink: 0;
-  }
-
-  .doc-save-status-pill {
-    padding: 3px 6px;
-    font-size: 10.5px;
+    display: flex;
+    align-items: center;
   }
 
   .doc-topbar-right .doc-ribbon-btn {
     padding: 4px 6px;
-    font-size: 11.5px;
+    font-size: 12px;
+    min-width: 30px;
+    height: 30px;
   }
 
   .doc-ribbon-container {
@@ -1192,7 +1236,7 @@
   .doc-workspace-desk {
     padding: 8px 10px max(40px, env(safe-area-inset-bottom, 40px)) !important;
     align-items: stretch !important;
-    background: var(--surface, #ffffff) !important;
+    background: var(--doc-desk-bg) !important;
     overflow-x: hidden !important;
   }
 
@@ -1210,7 +1254,9 @@
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    background: var(--surface, #ffffff) !important;
+    background: var(--doc-page-bg) !important;
+    color: var(--doc-page-text) !important;
+    caret-color: var(--doc-accent, #f59e0b) !important;
     text-align: left !important;
     direction: ltr !important;
     box-sizing: border-box !important;
@@ -1222,6 +1268,8 @@
     width: 100% !important;
     text-align: left !important;
     direction: ltr !important;
+    color: var(--doc-page-text) !important;
+    caret-color: var(--doc-accent, #f59e0b) !important;
     padding: 0 !important;
     margin: 0 !important;
   }
@@ -1240,6 +1288,7 @@
     direction: ltr;
     word-break: break-word;
     overflow-wrap: break-word;
+    color: var(--doc-page-text) !important;
   }
 
   .doc-page-canvas h1 {
