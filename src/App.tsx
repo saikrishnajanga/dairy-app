@@ -38,6 +38,7 @@ import {
   type Profile,
 } from './services/profiles';
 import { initAuth, signInWithGoogle, signOut, onPasswordRecoveryTriggered, type AuthAccount } from './services/auth';
+import { identifyAnalyticsUser, resetAnalyticsUser } from './services/analytics';
 import { pullFromCloud, pushAllToCloud } from './services/cloudSync';
 import { isSupabaseConfigured } from './services/supabase';
 import { exportVoiceEntriesDocx } from './services/docExport';
@@ -286,6 +287,7 @@ export default function App() {
       if (!account) {
         if (event !== 'SIGNED_OUT') return;
         setAuthAccount(null);
+        resetAnalyticsUser();
         const active = getActiveProfile();
         if (active?.provider === 'google' || active?.provider === 'email') {
           clearActiveProfile();
@@ -301,6 +303,8 @@ export default function App() {
 
       setAuthAccount(account);
       setShowAuthModal(false);
+      // Signed-in people are measured by their opaque auth id, never by email.
+      identifyAnalyticsUser(account.id);
 
       if (event === 'PASSWORD_RECOVERY') {
         setShowResetPasswordModal(true);
@@ -392,6 +396,7 @@ export default function App() {
     try {
       await signOut();
       setAuthAccount(null);
+      resetAnalyticsUser();
       setIsGuest(false);
       localStorage.removeItem('vd_guest_mode');
       setTab('home');

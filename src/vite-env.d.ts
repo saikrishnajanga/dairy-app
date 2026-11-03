@@ -4,6 +4,9 @@
 interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_ANON_KEY?: string
+  // Optional product analytics — empty means analytics stays off.
+  readonly VITE_POSTHOG_PROJECT_TOKEN?: string
+  readonly VITE_POSTHOG_HOST?: string
 }
 
 // Web Speech API type declarations

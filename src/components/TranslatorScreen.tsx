@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import { useToast } from '../hooks/useToast'
 import { TrashIcon } from './Icons'
 import {
@@ -6,6 +6,9 @@ import {
   saveTranslation, getSavedTranslations, deleteTranslation,
   type SavedTranslation, type Language,
 } from '../services/translator'
+import {
+  startSpeechSession, canUseSpeech, type SpeechSession,
+} from '../services/speechRecognition'
 
 export default function TranslatorScreen() {
   const [sourceLang, setSourceLang] = useState<Language>(LANGUAGES[0]) // Telugu
@@ -18,7 +21,10 @@ export default function TranslatorScreen() {
   const [showSaved, setShowSaved] = useState(false)
   const [isListening, setIsListening] = useState(false)
   const toast = useToast()
-  const recRef = useRef<SpeechRecognition | null>(null)
+  const speechRef = useRef<SpeechSession | null>(null)
+  const spokenRef = useRef('')
+  const mountedRef = useRef(true)
+  const listeningWantedRef = useRef(false)
 
   const showToast = toast.show
 
@@ -35,7 +41,32 @@ export default function TranslatorScreen() {
     setLoading(false)
   }, [sourceText, sourceLang, targetLang])
 
+  /** Stop the microphone and (by default) translate what was spoken. */
+  const stopVoice = useCallback(async (translateAfter = true) => {
+    listeningWantedRef.current = false
+    const session = speechRef.current
+    speechRef.current = null
+    if (session) {
+      try { await session.stop() } catch { /* already stopped */ }
+    }
+    setIsListening(false)
+    const text = spokenRef.current.trim()
+    if (translateAfter && text) await handleTranslate(text)
+  }, [handleTranslate])
+
+  // Release the microphone if the screen is left while listening.
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      listeningWantedRef.current = false
+      void speechRef.current?.stop()
+      speechRef.current = null
+    }
+  }, [])
+
   const handleSwap = () => {
+    if (isListening) void stopVoice(false)
     setSourceLang(targetLang); setTargetLang(sourceLang)
     setSourceText(translatedText); setTranslatedText(sourceText)
   }
@@ -63,26 +94,59 @@ export default function TranslatorScreen() {
     showToast('🗑️ Deleted')
   }
 
-  const handleVoiceInput = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SR) { setError('Speech not supported. Use Chrome/Edge.'); return }
-
+  const handleVoiceInput = async () => {
     if (isListening) {
-      recRef.current?.stop(); setIsListening(false); return
+      await stopVoice()
+      return
     }
 
-    const rec = new SR()
-    rec.lang = SPEECH_LANG_MAP[sourceLang.code] || 'en-US'
-    rec.continuous = false; rec.interimResults = false
-
-    rec.onresult = (e: SpeechRecognitionEvent) => {
-      const text = e.results[0][0].transcript
-      setSourceText(text)
-      handleTranslate(text)
+    if (!canUseSpeech()) {
+      setError('Speech recognition is not supported here. Use Google Chrome or Microsoft Edge, or the VoiceDiary app.')
+      return
     }
-    rec.onend = () => setIsListening(false)
-    rec.onerror = () => { setIsListening(false); setError('Voice input failed') }
-    recRef.current = rec; rec.start(); setIsListening(true)
+
+    setError(null)
+    spokenRef.current = sourceText.trim()
+    listeningWantedRef.current = true
+    setIsListening(true)
+
+    try {
+      // Keep listening across pauses until the user taps Stop. The previous
+      // one-shot version stopped after the first sentence, which looked like
+      // the mic had stopped working.
+      const session = await startSpeechSession({
+        lang: SPEECH_LANG_MAP[sourceLang.code] || 'en-US',
+        continuous: true,
+        onFinal: text => {
+          spokenRef.current = [spokenRef.current, text]
+            .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+          setSourceText(spokenRef.current)
+        },
+        onInterim: text => {
+          const live = [spokenRef.current, text]
+            .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+          setSourceText(live)
+        },
+        onError: message => {
+          listeningWantedRef.current = false
+          setError(message)
+          setIsListening(false)
+          speechRef.current = null
+        },
+      })
+
+      // The screen may have closed, or the user may have tapped Stop, while
+      // the permission prompt / engine was still starting.
+      if (!mountedRef.current || !listeningWantedRef.current) {
+        void session.stop()
+        return
+      }
+      speechRef.current = session
+    } catch (e) {
+      listeningWantedRef.current = false
+      setIsListening(false)
+      setError(e instanceof Error ? e.message : 'Could not start speech recognition')
+    }
   }
 
   return (
@@ -93,7 +157,10 @@ export default function TranslatorScreen() {
           <label className="lang-label">From</label>
           <select className="lang-select"
             value={sourceLang.code}
-            onChange={e => setSourceLang(LANGUAGES.find(l => l.code === e.target.value)!)}
+            onChange={e => {
+              if (isListening) void stopVoice(false)
+              setSourceLang(LANGUAGES.find(l => l.code === e.target.value)!)
+            }}
           >
             {LANGUAGES.map(l => (
               <option key={l.code} value={l.code}>{l.flag} {l.name}</option>
@@ -121,7 +188,8 @@ export default function TranslatorScreen() {
         <div className="trans-box-header">
           <span className="trans-box-label">{sourceLang.flag} {sourceLang.name}</span>
           <button className={`voice-input-btn ${isListening ? 'active' : ''}`}
-            onClick={handleVoiceInput}>
+            onClick={handleVoiceInput}
+            title={isListening ? 'Stop listening and translate' : `Speak in ${sourceLang.name}`}>
             {isListening ? '⏹ Stop' : '🎤 Speak'}
           </button>
         </div>
@@ -133,7 +201,9 @@ export default function TranslatorScreen() {
           rows={4}
         />
         <div className="trans-box-footer">
-          <span className="char-count">{sourceText.length} chars</span>
+          <span className="char-count">
+            {isListening ? '🎙️ Listening… keep speaking, then tap Stop' : `${sourceText.length} chars`}
+          </span>
           <button className="translate-btn" onClick={() => handleTranslate()} disabled={loading || !sourceText.trim()}>
             {loading ? '⏳ Translating...' : '🌐 Translate'}
           </button>
@@ -167,6 +237,7 @@ export default function TranslatorScreen() {
         ].map(p => (
           <button key={p.label} className="quick-pair-btn"
             onClick={() => {
+              if (isListening) void stopVoice(false)
               setSourceLang(LANGUAGES.find(l => l.code === p.s)!)
               setTargetLang(LANGUAGES.find(l => l.code === p.t)!)
             }}>

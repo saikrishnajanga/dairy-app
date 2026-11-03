@@ -3,6 +3,7 @@ import {
   hasAppLock, hasAppPinSet, setAppPin, removeAppLock,
   isAutoLockEnabled, setAutoLock, verifyAppPin,
 } from '../services/security'
+import { hasAnalyticsConsent, setAnalyticsConsent } from '../services/analytics'
 
 interface Props {
   onBack: () => void
@@ -12,6 +13,8 @@ interface Props {
 export default function PrivacyScreen({ onBack, showToast }: Props) {
   const [appLockEnabled, setAppLockEnabled] = useState(hasAppLock())
   const [autoLock, setAutoLockState] = useState(isAutoLockEnabled())
+  // Off unless the person turned it on here — there is no default-on path.
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(hasAnalyticsConsent())
   const [showPinSetup, setShowPinSetup] = useState(false)
   const [showChangePinModal, setShowChangePinModal] = useState(false)
   const [currentPin, setCurrentPin] = useState('')
@@ -66,6 +69,13 @@ export default function PrivacyScreen({ onBack, showToast }: Props) {
     setAutoLock(next)
     setAutoLockState(next)
     showToast(next ? '🔒 Auto-lock ON' : '🔓 Auto-lock OFF')
+  }
+
+  const handleToggleAnalytics = () => {
+    const next = !analyticsEnabled
+    setAnalyticsConsent(next)
+    setAnalyticsEnabled(next)
+    showToast(next ? '📊 Anonymous usage analytics ON' : '🚫 Usage analytics OFF')
   }
 
   return (
@@ -151,6 +161,24 @@ export default function PrivacyScreen({ onBack, showToast }: Props) {
         </div>
       </div>
 
+      {/* Usage Analytics (opt-in) Section */}
+      <div className="privacy-section">
+        <div className="privacy-section-title">📊 Usage Analytics</div>
+
+        <div className="privacy-item" onClick={handleToggleAnalytics}>
+          <div className="privacy-item-info">
+            <span className="privacy-item-label">Anonymous usage analytics</span>
+            <span className="privacy-item-desc">
+              Optional and off by default. Shares which features get used — never your
+              diary text, audio, title, email or PIN.
+            </span>
+          </div>
+          <div className={`toggle-switch ${analyticsEnabled ? 'active' : ''}`}>
+            <div className="toggle-knob" />
+          </div>
+        </div>
+      </div>
+
       {/* Privacy Info Section */}
       <div className="privacy-section">
         <div className="privacy-section-title">📋 Privacy Policy</div>
@@ -159,7 +187,7 @@ export default function PrivacyScreen({ onBack, showToast }: Props) {
           <ul>
             <li>🔒 <strong>No data collection</strong> — We don't collect any personal data</li>
             <li>📱 <strong>Offline-first</strong> — All data stays on your device</li>
-            <li>🚫 <strong>No analytics</strong> — No tracking or telemetry</li>
+            <li>🚫 <strong>Usage analytics are opt-in</strong> — Off by default; turn them on above and off again any time</li>
             <li>🔐 <strong>Encrypted entries</strong> — All diary entries are encrypted at rest</li>
             <li>🔑 <strong>SHA-256 hashed PINs</strong> — Your PINs cannot be reversed</li>
             <li>🗑️ <strong>Full control</strong> — Delete your data anytime from the app</li>

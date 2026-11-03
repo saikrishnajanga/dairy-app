@@ -12,3 +12,7 @@ android/capacitor-cordova-android-plugins/build/
 
 .vercel
 .freebuff/
+
+.env
+.env.*
+!.env.example

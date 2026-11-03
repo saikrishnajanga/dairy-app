@@ -98,6 +98,8 @@ export function useSpeechToText() {
   const scheduleRestartRef = useRef<(delay?: number) => void>(() => {});
   const beginNativeSessionRef = useRef<() => Promise<void>>(async () => {});
   const chunkCountRef = useRef(0);
+  const webErrorStreakRef = useRef(0);      // consecutive non-pause web errors
+  const nativeFailureRef = useRef(0);       // consecutive native start failures
 
   // ─── SESSION TRACKING: prevent stale events after stop ───
   // Each time we start listening, bump the session ID.
@@ -236,6 +238,7 @@ export function useSpeechToText() {
         try { rec.abort(); } catch { /* ignore */ }
         return;
       }
+      webErrorStreakRef.current = 0;
       setState(p => ({
         ...p, isListening: true, isRestarting: false, error: null,
         status: 'Listening… speak now in Telugu',
@@ -281,9 +284,36 @@ export function useSpeechToText() {
         }));
         return;
       }
-      if (code === 'no-speech' || code === 'aborted' || code === 'audio-capture') {
+      if (code === 'no-speech' || code === 'aborted') {
         // Natural speech pause — onend will immediately keep the session going
         setState(p => ({ ...p, status: 'Listening… speak when ready' }));
+        return;
+      }
+      if (code === 'audio-capture') {
+        shouldListenRef.current = false;
+        setState(p => ({
+          ...p, isListening: false, isRestarting: false,
+          error: 'No microphone was found. Check the device audio settings and try again.',
+        }));
+        return;
+      }
+      if (code === 'language-not-supported') {
+        shouldListenRef.current = false;
+        setState(p => ({
+          ...p, isListening: false, isRestarting: false,
+          error: 'This browser cannot transcribe Telugu speech. Use Chrome on Android or the VoiceDiary app, or paste the Telugu text below.',
+        }));
+        return;
+      }
+
+      // Don't loop forever showing "Listening…" when the service keeps failing.
+      webErrorStreakRef.current += 1;
+      if (webErrorStreakRef.current >= 4) {
+        shouldListenRef.current = false;
+        setState(p => ({
+          ...p, isListening: false, isRestarting: false,
+          error: 'Speech recognition keeps failing. Check the internet connection and try again.',
+        }));
         return;
       }
       setState(p => ({ ...p, status: `Continuing… (${code})` }));
@@ -377,6 +407,7 @@ export function useSpeechToText() {
       // In partial mode this resolves with no matches; text arrives by event.
       const best = result?.matches?.[0];
       if (best) { pendingRef.current = best; showInterim(best); }
+      nativeFailureRef.current = 0;
       setState(p => ({ ...p, isListening: true, isRestarting: false, error: null }));
     } catch (e) {
       // Engine refused this configuration (older device, no recognizer, …):
@@ -386,8 +417,17 @@ export function useSpeechToText() {
           language: 'te-IN', maxResults: 5, partialResults: false, popup: false,
         });
         const best = oneShot?.matches?.[0];
-        if (best) commit(best);
+        if (best) { nativeFailureRef.current = 0; commit(best); }
       } catch {
+        nativeFailureRef.current += 1;
+        if (nativeFailureRef.current >= 3) {
+          shouldListenRef.current = false;
+          setState(p => ({
+            ...p, isListening: false, isRestarting: false,
+            error: 'The speech engine is not responding. Make sure voice input is enabled on this device, then tap the mic again.',
+          }));
+          return;
+        }
         setState(p => ({ ...p, status: 'Speech engine hiccup — retrying…' }));
       }
       endNativeSession(true);
@@ -419,7 +459,25 @@ export function useSpeechToText() {
   }, []);
 
   const startNative = useCallback(async () => {
-    if (!(await ensureNativePermission())) return;
+    if (!(await ensureNativePermission())) {
+      shouldListenRef.current = false;
+      setState(p => ({ ...p, isListening: false, isRestarting: false, status: 'Microphone permission needed' }));
+      return;
+    }
+
+    // A device without a recognizer (some Android builds) would otherwise
+    // retry forever while the UI claimed it was listening.
+    try {
+      const availability = await SpeechRecognition.available();
+      if (!availability.available) {
+        shouldListenRef.current = false;
+        setState(p => ({
+          ...p, isListening: false, isRestarting: false,
+          error: 'No speech recognition service is available on this device. Enable Google voice typing in Android settings, then try again.',
+        }));
+        return;
+      }
+    } catch { /* older plugin builds do not expose available() */ }
 
     shouldListenRef.current = true;
     setState(p => ({
@@ -432,6 +490,7 @@ export function useSpeechToText() {
         await SpeechRecognition.addListener('partialResults', (data: { matches?: string[] }) => {
           const live = data?.matches?.[0] || '';
           if (!live) return;
+          nativeFailureRef.current = 0;
           pendingRef.current = live;
           showInterim(live);
         }),
@@ -502,6 +561,8 @@ export function useSpeechToText() {
     sessionIdRef.current += 1;
     pendingRef.current = '';
     lastFinalChunkRef.current = '';
+    webErrorStreakRef.current = 0;
+    nativeFailureRef.current = 0;
 
     setState(p => ({
       ...p,

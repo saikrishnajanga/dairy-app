@@ -23,9 +23,13 @@ const TeluguUniversalConverter = ({ onBack, showToast, onSendToDiary }: Props) =
     romanizedText,
     interimTelugu,
     interimText,
+    status,
+    error,
+    needsPermission,
     startListening,
     stopListening,
     clearTranscript,
+    requestPermission,
     setTeluguText,
   } = useSpeechToText();
 
@@ -209,6 +213,16 @@ const TeluguUniversalConverter = ({ onBack, showToast, onSendToDiary }: Props) =
             >
               {isListening ? '⏹️ Stop Listening' : '🎙️ Start Speaking Telugu'}
             </button>
+
+            {isListening && status && <div className="status-hint">{status}</div>}
+
+            {error && <div className="error-box">⚠️ {error}</div>}
+
+            {needsPermission && (
+              <button type="button" className="permission-btn" onClick={requestPermission}>
+                🎤 Grant Microphone Permission
+              </button>
+            )}
           </div>
         )}
       </div>

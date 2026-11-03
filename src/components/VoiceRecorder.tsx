@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { useSpeechToText } from '../hooks/useSpeechToText'
 import { transliterate, countWords } from '../services/transliterator'
 import { hapticTap } from '../services/utils'
@@ -13,6 +14,13 @@ interface Props {
  * This helps users understand why voice recording may not work.
  */
 function getBrowserSupportInfo(): { supported: boolean; message: string } {
+  // Inside the Android/iOS app the mic runs through the native speech plugin,
+  // not the Web Speech API (which WebViews do not implement). Gating the
+  // button on window.SpeechRecognition left the mic disabled in the APK.
+  if (Capacitor.isNativePlatform()) {
+    return { supported: true, message: '' }
+  }
+
   const ua = navigator.userAgent
   const isChrome = /Chrome\//.test(ua) && !/Edge\//.test(ua) && !/OPR\//.test(ua)
   const isEdge = /Edg\//.test(ua)

@@ -11,6 +11,13 @@ import { transliterate } from '../services/transliterator';
 import ConfirmDialog from './ConfirmDialog';
 import { moveVoiceToTrash } from '../services/trash';
 import { TrashIcon, BackIcon } from './Icons';
+import { hapticTap, genId, fmtDate } from '../services/utils';
+import {
+  startSpeechSession, canUseSpeech, type SpeechSession,
+} from '../services/speechRecognition';
+import {
+  trackVoiceRecordingStarted, trackVoiceRecordingStopped, trackVoiceEntrySaved,
+} from '../services/analytics';
 
 interface Props {
   onBack: () => void;
@@ -31,11 +38,16 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
   const [deleteTarget, setDeleteTarget] = useState<StoredAudioRecording | null>(null);
   const [activePlaybackId, setActivePlaybackId] = useState<string | null>(null);
   const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [transcriptNotice, setTranscriptNotice] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const recognitionRef = useRef<any>(null);
+  const speechRef = useRef<SpeechSession | null>(null);
+  const transcriptRef = useRef('');
+  const mountedRef = useRef(true);
+  const transcriptWantedRef = useRef(false);
 
   // Load past recordings
   const loadRecordings = useCallback(async () => {
@@ -51,17 +63,86 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
     void loadRecordings();
   }, [loadRecordings]);
 
-  // Clean up audio blob URL on unmount
+  // Clean up audio blob URLs when they are replaced or the screen closes
   useEffect(() => {
     return () => {
       if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [audioUrl]);
+
+  // Release the microphone and timers on unmount
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      transcriptWantedRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
-      if (recognitionRef.current) recognitionRef.current.stop();
+      void speechRef.current?.stop();
+      speechRef.current = null;
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
       }
     };
-  }, [audioUrl]);
+  }, []);
+
+  /** Keep the editable transcript, its Romanized copy and the ref in sync. */
+  const updateTranscript = useCallback((text: string) => {
+    transcriptRef.current = text;
+    setTranscript(text);
+    setRomanizedTranscript(selectedLang === 'te-IN' ? transliterate(text) : text);
+  }, [selectedLang]);
+
+  const stopTranscriptSession = useCallback(async () => {
+    transcriptWantedRef.current = false;
+    const session = speechRef.current;
+    speechRef.current = null;
+    setInterimTranscript('');
+    if (session) {
+      try { await session.stop(); } catch { /* already stopped */ }
+    }
+  }, []);
+
+  const startTranscriptSession = useCallback(async () => {
+    setTranscriptNotice(null);
+    transcriptWantedRef.current = true;
+    if (!canUseSpeech()) {
+      transcriptWantedRef.current = false;
+      setTranscriptNotice('Live transcription is not available on this device. The audio will still be recorded and saved.');
+      return;
+    }
+    try {
+      const session = await startSpeechSession({
+        lang: selectedLang,
+        continuous: true,
+        onFinal: text => {
+          const merged = [transcriptRef.current, text]
+            .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+          updateTranscript(merged);
+          setInterimTranscript('');
+        },
+        onInterim: text => setInterimTranscript(text),
+        onError: message => {
+          transcriptWantedRef.current = false;
+          setTranscriptNotice(message);
+          setInterimTranscript('');
+          speechRef.current = null;
+        },
+      });
+
+      // Recording may have paused/stopped (or the screen closed) while the
+      // engine was still starting; don't leave the mic open in that case.
+      if (!mountedRef.current || !transcriptWantedRef.current) {
+        void session.stop();
+        return;
+      }
+      speechRef.current = session;
+    } catch (e) {
+      transcriptWantedRef.current = false;
+      setTranscriptNotice(e instanceof Error
+        ? e.message
+        : 'Live transcription could not start. The audio will still be recorded.');
+    }
+  }, [selectedLang, updateTranscript]);
 
   const formatDuration = (secs: number) => {
     const mins = Math.floor(secs / 60);
@@ -110,39 +191,13 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
         setDuration(d => d + 1);
       }, 1000);
 
-      // Start Speech Recognition
-      const SR = window.SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SR) {
-        const recognition = new SR();
-        recognition.lang = selectedLang;
-        recognition.continuous = true;
-        recognition.interimResults = true;
-
-        recognition.onresult = (event: any) => {
-          let currentFinal = '';
-          for (let i = 0; i < event.results.length; i++) {
-            currentFinal += event.results[i][0].transcript + ' ';
-          }
-          const cleanTelugu = currentFinal.trim();
-          setTranscript(cleanTelugu);
-          if (selectedLang === 'te-IN') {
-            setRomanizedTranscript(transliterate(cleanTelugu));
-          } else {
-            setRomanizedTranscript(cleanTelugu);
-          }
-        };
-
-        recognition.onerror = (e: any) => {
-          console.warn('Speech recognition error during audio recording:', e);
-        };
-
-        recognition.start();
-        recognitionRef.current = recognition;
-      }
-
       setIsRecording(true);
       setIsPaused(false);
       showToast('🎙️ Recording started… Speak clearly');
+      trackVoiceRecordingStarted({ language: selectedLang });
+
+      // Live transcription (Web Speech API on the web, native engine in the app).
+      await startTranscriptSession();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Microphone permission denied';
       setPermissionError(`Microphone access failed: ${msg}. Please allow microphone permissions in browser settings.`);
@@ -155,7 +210,7 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
       mediaRecorderRef.current.pause();
       setIsPaused(true);
       if (timerRef.current) clearInterval(timerRef.current);
-      if (recognitionRef.current) recognitionRef.current.stop();
+      void stopTranscriptSession();
       showToast('⏸️ Recording paused');
     }
   };
@@ -168,9 +223,7 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
       timerRef.current = setInterval(() => {
         setDuration(d => d + 1);
       }, 1000);
-      if (recognitionRef.current) {
-        try { recognitionRef.current.start(); } catch {}
-      }
+      void startTranscriptSession();
       showToast('▶️ Recording resumed');
     }
   };
@@ -184,12 +237,15 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-    if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch {}
-    }
+    void stopTranscriptSession();
     setIsRecording(false);
     setIsPaused(false);
     showToast('⏹️ Recording finished — review & save below');
+    trackVoiceRecordingStopped({
+      language: selectedLang,
+      durationSeconds: duration,
+      hasTranscript: Boolean(transcript.trim()),
+    });
   };
 
   // ─── Save Voice Entry ───────────────────────────────────────
@@ -219,14 +275,21 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
         saveEntry(transcript, romanizedTranscript || transcript);
       }
 
-      showToast('✅ Voice recording & transcript saved!');
-      // Reset state
-      setAudioBlob(null);
-      setAudioUrl(null);
-      setTranscript('');
-      setRomanizedTranscript('');
-      setRecordingTitle('');
-      setDuration(0);
+      // 3. Count the finished journey (flag only — never the words themselves)
+      trackVoiceEntrySaved({
+        language: selectedLang,
+        durationSeconds: duration,
+        hasAudio: Boolean(audioBlob),
+        hasTranscript: Boolean(transcript.trim()),
+      });
+
+      showToast('✅ Voice recording & transcript saved!');      // Reset state
+        setAudioBlob(null);
+        setAudioUrl(null);
+        updateTranscript('');
+        setRecordingTitle('');
+        setDuration(0);
+        setInterimTranscript('');
       await loadRecordings();
     } catch (e) {
       showToast('Error saving recording: ' + (e instanceof Error ? e.message : 'Error'));
@@ -314,6 +377,22 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
           </div>
         </div>
 
+        {/* Live transcript while the mic is open */}
+        {isRecording && !isPaused && (
+          <div className="recording-live-transcript" aria-live="polite">
+            <div className="live-transcript-label">📝 Live transcript</div>
+            <p className="live-transcript-text">
+              {[transcript, interimTranscript].filter(Boolean).join(' ') || 'Waiting for speech…'}
+            </p>
+          </div>
+        )}
+
+        {transcriptNotice && (
+          <div className="browser-compat-warning" role="status">
+            ⚠️ {transcriptNotice}
+          </div>
+        )}
+
         {/* Recording Controls */}
         <div className="recording-controls-row">
           {!isRecording ? (
@@ -376,12 +455,7 @@ export default function VoiceJournalScreen({ onBack, showToast }: Props) {
                 className="transcript-textarea"
                 rows={3}
                 value={transcript}
-                onChange={e => {
-                  setTranscript(e.target.value);
-                  if (selectedLang === 'te-IN') {
-                    setRomanizedTranscript(transliterate(e.target.value));
-                  }
-                }}
+                onChange={e => updateTranscript(e.target.value)}
                 placeholder="Transcript appears here automatically…"
               />
             </div>
