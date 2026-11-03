@@ -308,9 +308,19 @@
 /* ═══════════════════════════════════════════════════════════
    FULL-SCREEN GOOGLE DOCS & WORD STYLE EDITOR
    ═══════════════════════════════════════════════════════════ */
+.documents-screen {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
 .document-vault-editor {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   z-index: 99999;
   background: var(--doc-desk-bg);
   display: flex;
@@ -318,18 +328,20 @@
   overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: var(--text, #1e293b);
+  box-sizing: border-box;
 }
 
 /* ─── Top App Bar ─── */
 .doc-editor-topbar {
   background: var(--doc-toolbar-bg);
   border-bottom: 1px solid var(--doc-toolbar-border);
-  padding: 8px 16px;
+  padding: max(8px, env(safe-area-inset-top, 8px)) max(12px, env(safe-area-inset-right, 12px)) 8px max(12px, env(safe-area-inset-left, 12px));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .doc-topbar-left {
@@ -419,6 +431,19 @@
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.doc-save-text-short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .doc-save-text-full {
+    display: none;
+  }
+  .doc-save-text-short {
+    display: inline;
+  }
 }
 
 .doc-save-status-pill.saved {
@@ -589,11 +614,27 @@
   font-family: Arial, sans-serif;
   font-size: 15px;
   line-height: 1.6;
+  text-align: left;
+  direction: ltr;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
   transition: box-shadow 0.2s ease;
 }
 
 .doc-page-canvas:focus {
   box-shadow: 0 0 0 1px var(--doc-accent), var(--doc-page-shadow);
+}
+
+.doc-page-canvas [contenteditable='true'],
+.doc-page-canvas div[contenteditable='true'] {
+  outline: none;
+  text-align: left;
+  direction: ltr;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+  cursor: text;
 }
 
 /* ─── Document Elements in Canvas ─── */
@@ -872,6 +913,363 @@
   font-size: 12px;
   color: var(--text-muted, #64748b);
   flex-shrink: 0;
+}
+
+/* ─── Template Dropdown Menu & Mobile Backdrop ─── */
+.doc-template-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.16);
+  min-width: 250px;
+  max-width: min(320px, calc(100vw - 28px));
+  z-index: 1000;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  animation: fadeInMenu 0.15s ease-out;
+}
+
+@keyframes fadeInMenu {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.doc-template-backdrop {
+  display: none;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RESPONSIVE MOBILE RULES (Scoped Strictly for Document Vault)
+   Ensures desktop appearance remains 100% unchanged while
+   mobile gets full-screen writing, top-left alignment,
+   horizontal scrollable ribbons, and zero layout overflow.
+   ═══════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  /* 1. Mobile Dashboard */
+  .documents-screen {
+    padding-left: 10px;
+    padding-right: 10px;
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  .doc-vault-top-shelf {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .doc-vault-hero-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .doc-vault-title-group h2 {
+    font-size: 20px;
+  }
+
+  .doc-vault-hero-actions {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .doc-vault-hero-actions > div,
+  .doc-vault-hero-actions > button,
+  .doc-vault-hero-actions .action-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    font-size: 13px;
+    padding: 8px 12px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-height: 40px;
+  }
+
+  .doc-template-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 100001;
+    backdrop-filter: blur(2px);
+  }
+
+  .doc-template-dropdown-menu {
+    position: fixed !important;
+    top: auto !important;
+    bottom: max(20px, env(safe-area-inset-bottom, 20px)) !important;
+    left: 16px !important;
+    right: 16px !important;
+    max-width: calc(100vw - 32px) !important;
+    min-width: 0 !important;
+    width: auto !important;
+    border-radius: 16px !important;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35) !important;
+    z-index: 100002 !important;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  /* Folder & Category Chips */
+  .doc-vault-nav-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .doc-folder-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .doc-folder-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .doc-folder-chip {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    font-size: 12.5px;
+  }
+
+  .doc-sort-view-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .doc-sort-view-controls .doc-select-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .doc-recent-shelf {
+    padding: 10px 12px;
+    margin-bottom: 14px;
+  }
+
+  .doc-recent-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .doc-recent-card {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .doc-recent-thumb {
+    font-size: 18px;
+  }
+
+  .doc-recent-name {
+    font-size: 12px;
+  }
+
+  .doc-grid-view {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .doc-search-bar {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* 2. Mobile Editor Topbar & Ribbon */
+  .doc-editor-topbar {
+    padding: max(8px, env(safe-area-inset-top, 8px)) max(10px, env(safe-area-inset-right, 10px)) 8px max(10px, env(safe-area-inset-left, 10px));
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .doc-topbar-left {
+    min-width: 0;
+    flex: 1;
+    gap: 6px;
+  }
+
+  .doc-back-btn {
+    padding: 6px 8px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .doc-title-editor-wrap {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .doc-title-input {
+    font-size: 14px;
+    max-width: 100%;
+    width: 100%;
+    padding: 2px 4px;
+  }
+
+  .doc-topbar-right {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .doc-save-status-pill {
+    padding: 3px 6px;
+    font-size: 10.5px;
+  }
+
+  .doc-topbar-right .doc-ribbon-btn {
+    padding: 4px 6px;
+    font-size: 11.5px;
+  }
+
+  .doc-ribbon-container {
+    padding: 4px 6px;
+    gap: 4px;
+    border-bottom: 1px solid var(--doc-toolbar-border);
+  }
+
+  .doc-ribbon-row {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0;
+  }
+
+  .doc-ribbon-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .doc-ribbon-btn {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 6px;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  .doc-ribbon-select {
+    height: 32px;
+    font-size: 12px;
+    padding: 0 4px;
+    flex-shrink: 0;
+  }
+
+  .doc-ribbon-sep {
+    height: 20px;
+    margin: 0 2px;
+    flex-shrink: 0;
+  }
+
+  /* 3. Mobile Document Writing Alignment & Page Layout */
+  .doc-workspace-desk {
+    padding: 8px 10px max(40px, env(safe-area-inset-bottom, 40px)) !important;
+    align-items: stretch !important;
+    background: var(--surface, #ffffff) !important;
+    overflow-x: hidden !important;
+  }
+
+  .doc-workspace-desk > div {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  .doc-page-canvas {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: calc(100dvh - 180px) !important;
+    padding: 14px 12px 40px !important; /* Critical: Replaces desktop 72px 84px with phone-friendly 14px */
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: var(--surface, #ffffff) !important;
+    text-align: left !important;
+    direction: ltr !important;
+    box-sizing: border-box !important;
+  }
+
+  .doc-page-canvas [contenteditable='true'],
+  .doc-page-canvas div[contenteditable='true'] {
+    min-height: calc(100dvh - 220px) !important;
+    width: 100% !important;
+    text-align: left !important;
+    direction: ltr !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .doc-page-canvas p,
+  .doc-page-canvas div,
+  .doc-page-canvas h1,
+  .doc-page-canvas h2,
+  .doc-page-canvas h3,
+  .doc-page-canvas h4,
+  .doc-page-canvas ul,
+  .doc-page-canvas ol,
+  .doc-page-canvas li,
+  .doc-page-canvas blockquote {
+    text-align: left;
+    direction: ltr;
+    word-break: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .doc-page-canvas h1 {
+    font-size: 22px;
+  }
+
+  .doc-page-canvas h2 {
+    font-size: 18px;
+  }
+
+  .doc-page-canvas h3 {
+    font-size: 16px;
+  }
+
+  .doc-editor-statusbar {
+    padding: max(4px, env(safe-area-inset-bottom, 4px)) 10px;
+    font-size: 11px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .doc-recent-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .doc-editor-statusbar div:last-child {
+    display: none;
+  }
 }
 
 /* ─── Clean Print Styling (Flawless Output) ─── */

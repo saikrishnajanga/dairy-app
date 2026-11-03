@@ -613,53 +613,57 @@ export default function DocumentsScreen({ showToast }: Props) {
               </button>
 
               {showTemplateDropdown && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 6px)',
-                    right: 0,
-                    background: 'var(--surface, #ffffff)',
-                    border: '1px solid var(--border, #cbd5e1)',
-                    borderRadius: '10px',
-                    boxShadow: '0 12px 30px rgba(0,0,0,0.15)',
-                    minWidth: '240px',
-                    zIndex: 1000,
-                    padding: '8px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px',
-                  }}
-                >
-                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted, #94a3b8)', padding: '4px 8px', textTransform: 'uppercase' }}>
-                    Choose a Template
+                <>
+                  <div
+                    className="doc-template-backdrop"
+                    onClick={() => setShowTemplateDropdown(false)}
+                    aria-label="Close template menu"
+                  />
+                  <div className="doc-template-dropdown-menu">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 8px' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted, #94a3b8)', textTransform: 'uppercase' }}>
+                        Choose a Template
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowTemplateDropdown(false)}
+                        style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '16px', color: '#94a3b8', padding: '2px 6px' }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    {DOCUMENT_TEMPLATES.map((tmpl) => (
+                      <button
+                        key={tmpl.id}
+                        type="button"
+                        className="doc-ribbon-btn"
+                        onClick={() => {
+                          setShowTemplateDropdown(false);
+                          handleCreateFromTemplate(tmpl.id);
+                        }}
+                        style={{
+                          width: '100%',
+                          justifyContent: 'flex-start',
+                          padding: '10px 12px',
+                          gap: '12px',
+                          height: 'auto',
+                          textAlign: 'left',
+                          borderRadius: '8px',
+                        }}
+                      >
+                        <span style={{ fontSize: '20px' }}>{tmpl.icon}</span>
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text, #1e293b)' }}>
+                            {tmpl.name}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--text-muted, #94a3b8)' }}>
+                            {tmpl.desc}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
                   </div>
-                  {DOCUMENT_TEMPLATES.map((tmpl) => (
-                    <button
-                      key={tmpl.id}
-                      type="button"
-                      className="doc-ribbon-btn"
-                      onClick={() => handleCreateFromTemplate(tmpl.id)}
-                      style={{
-                        width: '100%',
-                        justifyContent: 'flex-start',
-                        padding: '8px 10px',
-                        gap: '10px',
-                        height: 'auto',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <span style={{ fontSize: '18px' }}>{tmpl.icon}</span>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text, #1e293b)' }}>
-                          {tmpl.name}
-                        </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted, #94a3b8)' }}>
-                          {tmpl.desc}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                </>
               )}
             </div>
 

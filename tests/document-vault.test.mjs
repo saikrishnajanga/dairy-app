@@ -128,3 +128,23 @@ test('Document Templates: Meeting Notes, Project Plan, Daily Reflection have val
   }
 });
 
+// 7. Mobile Responsiveness & Alignment Validation
+test('Mobile Responsiveness: documentVault.css contains safe area, mobile canvas padding, and left alignment', () => {
+  const css = fs.readFileSync('src/components/documentVault/documentVault.css', 'utf-8');
+  assert.ok(css.includes('@media (max-width: 768px)'), 'Must include 768px mobile media query');
+  assert.ok(css.includes('safe-area-inset-top'), 'Must support mobile safe area insets');
+  assert.ok(css.includes('text-align: left !important'), 'Must enforce left alignment for mobile canvas');
+  assert.ok(css.includes('direction: ltr !important'), 'Must enforce LTR direction for mobile canvas');
+  assert.ok(css.includes('doc-template-dropdown-menu'), 'Must provide responsive template dropdown');
+  assert.ok(css.includes('user-select: text'), 'Must preserve native mobile text selection');
+});
+
+// 8. Desktop Canvas Preservation
+test('Desktop Preservation: Desktop canvas dimensions (816px, 1056px, 72px 84px padding) remain intact', () => {
+  const css = fs.readFileSync('src/components/documentVault/documentVault.css', 'utf-8');
+  assert.ok(css.includes('max-width: 816px;'), 'Must preserve 816px desktop width');
+  assert.ok(css.includes('min-height: 1056px;'), 'Must preserve 1056px desktop height');
+  assert.ok(css.includes('padding: 72px 84px;'), 'Must preserve desktop page margins');
+});
+
+

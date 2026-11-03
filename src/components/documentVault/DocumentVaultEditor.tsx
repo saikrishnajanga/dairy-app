@@ -106,18 +106,35 @@ export default function DocumentVaultEditor({
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedHtmlRef = useRef<string>('');
 
-  // Initial Content Load
+  // Initial Content Load & Caret Placement at Top-Left
   useEffect(() => {
     let isMounted = true;
     void (async () => {
       try {
-        const html = await getNativeDocumentHtml(doc);
+        let html = await getNativeDocumentHtml(doc);
+        if (!html || !html.trim() || html === '<p><br></p>') {
+          html = '<p style="text-align:left; margin:0 0 10px 0;"><br></p>';
+        }
         if (isMounted && editorRef.current) {
           editorRef.current.innerHTML = html;
           lastSavedHtmlRef.current = html;
           const stats = getHtmlStats(html);
           setWordCount(stats.words);
           setCharCount(stats.chars);
+
+          // Position cursor at top-left
+          setTimeout(() => {
+            if (!editorRef.current) return;
+            const sel = window.getSelection();
+            if (sel) {
+              const range = document.createRange();
+              const firstChild = editorRef.current.firstChild || editorRef.current;
+              range.setStart(firstChild, 0);
+              range.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }
+          }, 50);
         }
       } catch (err) {
         console.warn('Could not load native document html:', err);
@@ -127,6 +144,92 @@ export default function DocumentVaultEditor({
       isMounted = false;
     };
   }, [doc.id]);
+
+  // Mobile Keyboard & Caret Visibility Handling
+  useEffect(() => {
+    const handleViewportResize = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || !editorRef.current?.contains(sel.anchorNode)) return;
+      try {
+        const range = sel.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        if (rect && rect.top > 0) {
+          const desk = editorRef.current.closest('.doc-workspace-desk');
+          if (desk) {
+            const deskRect = desk.getBoundingClientRect();
+            if (rect.bottom > deskRect.bottom - 40) {
+              desk.scrollBy({ top: rect.bottom - deskRect.bottom + 60, behavior: 'smooth' });
+            }
+          }
+        }
+      } catch {}
+    };
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', handleViewportResize);
+      return () => window.visualViewport?.removeEventListener('resize', handleViewportResize);
+    }
+  }, []);
+
+  // Quick Clipboard Helpers (Cut, Copy, Paste)
+  const handleClipboard = async (action: 'copy' | 'cut' | 'paste') => {
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+
+    if (action === 'copy') {
+      const sel = window.getSelection();
+      const selectedText = sel ? sel.toString() : '';
+      if (!selectedText) {
+        showToast('Select text first to copy');
+        return;
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(selectedText);
+          showToast('📋 Copied selection');
+          return;
+        }
+      } catch {}
+      document.execCommand('copy');
+      showToast('📋 Copied selection');
+    } else if (action === 'cut') {
+      const sel = window.getSelection();
+      const selectedText = sel ? sel.toString() : '';
+      if (!selectedText) {
+        showToast('Select text first to cut');
+        return;
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(selectedText);
+        }
+      } catch {}
+      document.execCommand('cut');
+      handleEditorInput();
+      showToast('✂️ Cut selection');
+    } else if (action === 'paste') {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            document.execCommand('insertText', false, text);
+            handleEditorInput();
+            showToast('📋 Pasted at cursor');
+            return;
+          }
+        }
+      } catch {}
+      document.execCommand('paste');
+      handleEditorInput();
+    }
+  };
+
+  // Safe Paste Event Handler (inserts cleanly at cursor without replacing entire document)
+  const handleEditorPaste = () => {
+    setTimeout(() => {
+      handleEditorInput();
+    }, 0);
+  };
 
   // Execute rich text formatting command
   const execCmd = (command: string, value: string | undefined = undefined) => {
@@ -412,7 +515,7 @@ export default function DocumentVaultEditor({
 
           {/* Real-time Save Status Pill */}
           <div className={`doc-save-status-pill ${saveState}`}>
-            <span>
+            <span className="doc-save-text-full">
               {saveState === 'saved'
                 ? '🟢 Saved to Vault'
                 : saveState === 'saving'
@@ -420,6 +523,15 @@ export default function DocumentVaultEditor({
                 : saveState === 'error'
                 ? '🔴 Offline Draft'
                 : '🟠 Unsaved edits'}
+            </span>
+            <span className="doc-save-text-short">
+              {saveState === 'saved'
+                ? '🟢 Saved'
+                : saveState === 'saving'
+                ? '🟡 Saving'
+                : saveState === 'error'
+                ? '🔴 Offline'
+                : '🟠 Draft'}
             </span>
           </div>
         </div>
@@ -557,6 +669,34 @@ export default function DocumentVaultEditor({
             title="Redo (Ctrl+Y)"
           >
             ↻
+          </button>
+
+          <div className="doc-ribbon-sep" />
+
+          {/* Native Clipboard Group */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => void handleClipboard('cut')}
+            title="Cut Selected Text (Ctrl+X)"
+          >
+            ✂️
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => void handleClipboard('copy')}
+            title="Copy Selected Text (Ctrl+C)"
+          >
+            📋
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => void handleClipboard('paste')}
+            title="Paste at Cursor (Ctrl+V)"
+          >
+            📥
           </button>
 
           <div className="doc-ribbon-sep" />
@@ -946,7 +1086,22 @@ export default function DocumentVaultEditor({
           )}
 
           {/* Realistic Centered Page Canvas */}
-          <div className="doc-page-canvas">
+          <div
+            className="doc-page-canvas"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && editorRef.current) {
+                editorRef.current.focus();
+                const sel = window.getSelection();
+                if (sel) {
+                  const range = document.createRange();
+                  range.selectNodeContents(editorRef.current);
+                  range.collapse(false);
+                  sel.removeAllRanges();
+                  sel.addRange(range);
+                }
+              }
+            }}
+          >
             {/* Optional Header Area */}
             {hasHeader && (
               <div className="doc-canvas-header" contentEditable={false}>
@@ -974,7 +1129,13 @@ export default function DocumentVaultEditor({
               contentEditable
               suppressContentEditableWarning
               onInput={handleEditorInput}
-              style={{ minHeight: '800px', outline: 'none' }}
+              onPaste={handleEditorPaste}
+              style={{
+                minHeight: '750px',
+                outline: 'none',
+                textAlign: 'left',
+                direction: 'ltr',
+              }}
               aria-label="Document Content"
             />
 
