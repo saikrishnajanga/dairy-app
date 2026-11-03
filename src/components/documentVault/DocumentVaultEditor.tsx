@@ -18,6 +18,7 @@ import {
   saveNativeDocument,
   getNativeDocumentHtml,
   toggleFavoriteDocument,
+  toggleLockDocument,
   getHtmlStats,
 } from '../../services/documents';
 import DocumentVaultFindReplace from './DocumentVaultFindReplace';
@@ -71,6 +72,7 @@ export default function DocumentVaultEditor({
   const [doc, setDoc] = useState<DocumentItem>(documentItem);
   const [title, setTitle] = useState(documentItem.name.replace(/\.[^/.]+$/, ''));
   const [isFavorite, setIsFavorite] = useState(!!documentItem.isFavorite);
+  const [isLocked, setIsLocked] = useState(!!documentItem.isLocked);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
@@ -173,6 +175,10 @@ export default function DocumentVaultEditor({
 
   // Quick Clipboard Helpers (Cut, Copy, Paste)
   const handleClipboard = async (action: 'copy' | 'cut' | 'paste') => {
+    if ((action === 'cut' || action === 'paste') && isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
     if (!editorRef.current) return;
     editorRef.current.focus();
 
@@ -233,6 +239,10 @@ export default function DocumentVaultEditor({
 
   // Execute rich text formatting command
   const execCmd = (command: string, value: string | undefined = undefined) => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
     if (!editorRef.current) return;
     editorRef.current.focus();
     document.execCommand(command, false, value);
@@ -456,6 +466,19 @@ export default function DocumentVaultEditor({
     }
   };
 
+  // Toggle Document Lock (protect against edits & deletion)
+  const handleToggleLock = async () => {
+    try {
+      const newState = await toggleLockDocument(doc.id);
+      setIsLocked(newState);
+      setDoc((prev) => ({ ...prev, isLocked: newState }));
+      onDocumentUpdated?.({ ...doc, isLocked: newState });
+      showToast(newState ? '🔒 Document Locked (Protected)' : '🔓 Document Unlocked for editing');
+    } catch {
+      showToast('Could not update lock');
+    }
+  };
+
   // Handle Back with Unsaved Check
   const handleSafeBack = () => {
     if (hasUnsavedChanges) {
@@ -503,6 +526,15 @@ export default function DocumentVaultEditor({
               title="Click to rename document"
               placeholder="Untitled Document"
             />
+            <button
+              type="button"
+              className="doc-star-btn"
+              onClick={handleToggleLock}
+              style={{ fontSize: '15px' }}
+              title={isLocked ? 'Document is locked (Protected). Tap to unlock.' : 'Lock document to protect against edits & deletion'}
+            >
+              {isLocked ? '🔒' : '🔓'}
+            </button>
             <button
               type="button"
               className={`doc-star-btn ${isFavorite ? 'starred' : ''}`}
@@ -1127,20 +1159,60 @@ export default function DocumentVaultEditor({
               </div>
             )}
 
+            {/* Optional Protected Document Banner */}
+            {isLocked && (
+              <div
+                className="doc-locked-banner"
+                contentEditable={false}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '8px 12px',
+                  marginBottom: '16px',
+                  borderRadius: '6px',
+                  background: 'rgba(245, 158, 11, 0.12)',
+                  border: '1px solid rgba(245, 158, 11, 0.3)',
+                  fontSize: '12px',
+                  color: 'var(--text)',
+                  userSelect: 'none',
+                }}
+              >
+                <span>🔒 <strong>Protected Document</strong> — Locked against edits and accidental deletion.</span>
+                <button
+                  type="button"
+                  onClick={handleToggleLock}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--doc-accent)',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '2px 8px',
+                  }}
+                >
+                  Unlock
+                </button>
+              </div>
+            )}
+
             {/* Main Rich Text Content Area */}
             <div
               ref={editorRef}
-              contentEditable
+              contentEditable={!isLocked}
               suppressContentEditableWarning
-              onInput={handleEditorInput}
-              onPaste={handleEditorPaste}
+              onInput={isLocked ? undefined : handleEditorInput}
+              onPaste={isLocked ? (e) => e.preventDefault() : handleEditorPaste}
               style={{
                 minHeight: '750px',
                 outline: 'none',
                 textAlign: 'left',
                 direction: 'ltr',
+                opacity: isLocked ? 0.95 : 1,
+                cursor: isLocked ? 'default' : 'text',
               }}
               aria-label="Document Content"
+              aria-readonly={isLocked}
             />
 
             {/* Optional Footer Area with Page Numbers */}

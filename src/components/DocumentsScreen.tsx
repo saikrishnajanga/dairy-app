@@ -28,6 +28,7 @@ import {
   createBlankDocument,
   duplicateDocument,
   toggleFavoriteDocument,
+  toggleLockDocument,
   moveDocumentToFolder,
   recordDocumentOpened,
   getDocumentFolders,
@@ -360,6 +361,21 @@ export default function DocumentsScreen({ showToast }: Props) {
       showToast(newState ? '⭐ Starred' : 'Unstarred');
     } catch {
       showToast('Could not toggle favorite');
+    }
+  };
+
+  // Toggle Document Lock (protect against edits & deletion)
+  const handleToggleLock = async (docItem: DocumentItem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    hapticTap();
+    try {
+      const newState = await toggleLockDocument(docItem.id);
+      setDocs((prev) =>
+        prev.map((d) => (d.id === docItem.id ? { ...d, isLocked: newState } : d))
+      );
+      showToast(newState ? '🔒 Document Locked' : '🔓 Document Unlocked');
+    } catch {
+      showToast('Could not toggle document lock');
     }
   };
 
@@ -904,6 +920,15 @@ export default function DocumentsScreen({ showToast }: Props) {
                   <button
                     type="button"
                     className="doc-star-btn"
+                    onClick={(e) => handleToggleLock(docItem, e)}
+                    style={{ fontSize: '14px', opacity: docItem.isLocked ? 1 : 0.6 }}
+                    title={docItem.isLocked ? 'Document is Locked. Tap to Unlock' : 'Lock Document'}
+                  >
+                    {docItem.isLocked ? '🔒' : '🔓'}
+                  </button>
+                  <button
+                    type="button"
+                    className="doc-star-btn"
                     onClick={(e) => handleToggleFavorite(docItem, e)}
                     style={{ color: docItem.isFavorite ? '#f59e0b' : '#cbd5e1' }}
                     title={docItem.isFavorite ? 'Unfavorite' : 'Favorite'}
@@ -980,6 +1005,15 @@ export default function DocumentsScreen({ showToast }: Props) {
                     <button
                       type="button"
                       className="doc-star-btn"
+                      onClick={(e) => handleToggleLock(docItem, e)}
+                      style={{ fontSize: '13px', opacity: docItem.isLocked ? 1 : 0.6 }}
+                      title={docItem.isLocked ? 'Document is Locked. Tap to Unlock' : 'Lock Document'}
+                    >
+                      {docItem.isLocked ? '🔒' : '🔓'}
+                    </button>
+                    <button
+                      type="button"
+                      className="doc-star-btn"
                       onClick={(e) => handleToggleFavorite(docItem, e)}
                       style={{ color: docItem.isFavorite ? '#f59e0b' : '#cbd5e1' }}
                       title={docItem.isFavorite ? 'Unfavorite' : 'Favorite'}
@@ -992,6 +1026,7 @@ export default function DocumentsScreen({ showToast }: Props) {
 
                 <div className="doc-info">
                   <h4 className="doc-name" title={docItem.name}>
+                    {docItem.isLocked && <span style={{ marginRight: '5px' }}>🔒</span>}
                     {docItem.name}
                   </h4>
                   <div className="doc-meta-row">
@@ -1256,15 +1291,41 @@ export default function DocumentsScreen({ showToast }: Props) {
         </div>
       )}
 
-      {/* ─── Delete Confirmation Dialog ─── */}
+      {/* ─── Delete Confirmation Dialog (Yes / No with Lock Protection) ─── */}
       {deleteTarget && (
-        <ConfirmDialog
-          title="Move to Recycle Bin?"
-          message={`Are you sure you want to delete "${deleteTarget.name}"? It will be safely kept in the Recycle Bin and can be recovered within 30 days.`}
-          confirmLabel="Move to Bin"
-          onConfirm={handleConfirmDelete}
-          onCancel={() => setDeleteTarget(null)}
-        />
+        <div className="pin-overlay" onClick={() => setDeleteTarget(null)} role="dialog" aria-modal="true">
+          <div className="pin-modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="confirm-icon-badge" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span style={{ fontSize: '28px' }}>{deleteTarget.isLocked ? '🔒' : '🗑️'}</span>
+            </div>
+            <h3 className="confirm-title">
+              {deleteTarget.isLocked ? 'Delete Locked Document?' : 'Delete Document?'}
+            </h3>
+            <p className="confirm-message">
+              {deleteTarget.isLocked
+                ? `"${deleteTarget.name}" is currently LOCKED to protect it from deletion. Are you sure you want to delete this locked document?`
+                : `Are you sure you want to delete "${deleteTarget.name}"? It will be moved to the Recycle Bin and can be recovered within 30 days.`}
+            </p>
+            <div className="pin-actions confirm-actions" style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                className="pin-cancel action-btn"
+                onClick={() => setDeleteTarget(null)}
+                style={{ flex: 1, fontWeight: 600 }}
+              >
+                No, Keep
+              </button>
+              <button
+                type="button"
+                className="pin-submit action-btn danger"
+                onClick={handleConfirmDelete}
+                style={{ flex: 1, fontWeight: 700 }}
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

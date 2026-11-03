@@ -92,6 +92,7 @@ export interface DocumentItem {
   storagePath?: string;
   hasLocalBlob?: boolean;
   isFavorite?: boolean;
+  isLocked?: boolean;
   folderId?: string;
   folderName?: string;
   lastOpenedAt?: number;
@@ -399,6 +400,7 @@ export async function listDocuments(): Promise<DocumentItem[]> {
       storagePath: d.storagePath,
       hasLocalBlob: memoryBlobCache.has(d.id) || !!d.blob,
       isFavorite: d.isFavorite,
+      isLocked: d.isLocked,
       folderId: d.folderId,
       folderName: d.folderName,
       lastOpenedAt: d.lastOpenedAt,
@@ -1346,6 +1348,19 @@ export async function toggleFavoriteDocument(docId: string): Promise<boolean> {
   local.updatedAt = Date.now();
   await dbSaveDocument(local);
   return local.isFavorite;
+}
+
+/**
+ * Toggle locked status of a document (prevents edits and deletion).
+ */
+export async function toggleLockDocument(docId: string): Promise<boolean> {
+  const local = await dbGetDocumentById(docId);
+  if (!local) throw new Error('Document not found in vault.');
+
+  local.isLocked = !local.isLocked;
+  local.updatedAt = Date.now();
+  await dbSaveDocument(local);
+  return !!local.isLocked;
 }
 
 /**

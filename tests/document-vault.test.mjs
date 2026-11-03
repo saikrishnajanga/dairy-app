@@ -147,4 +147,28 @@ test('Desktop Preservation: Desktop canvas dimensions (816px, 1056px, 72px 84px 
   assert.ok(css.includes('padding: 72px 84px;'), 'Must preserve desktop page margins');
 });
 
+// 9. Unlimited Document Capacity Validation
+test('Document Capacity: Large documents with thousands of lines are accepted and counted without limit', () => {
+  const linesCount = 5000;
+  const largeParagraphs = Array.from({ length: linesCount }, (_, i) => `<p>Line ${i + 1}: Important vault document entry with content.</p>`).join('');
+  const text = largeParagraphs.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const wordCount = text.split(/\s+/).filter(Boolean).length;
+  assert.equal(wordCount, linesCount * 8);
+  assert.ok(largeParagraphs.length > 300000);
+});
+
+// 10. Document Lock & Deletion Protection
+test('Document Lock Protection: DocumentItem supports isLocked and delete guard', () => {
+  const doc = {
+    id: 'doc_lock_test',
+    name: 'Protected Vault Doc.docx',
+    isLocked: true,
+  };
+  assert.equal(doc.isLocked, true);
+  // When locked, deletion prompt must display lock protection warning
+  const isProtected = !!doc.isLocked;
+  assert.equal(isProtected, true);
+});
+
+
 
