@@ -10,6 +10,16 @@
 const DB_NAME = 'VoiceDiaryDB';
 const DB_VERSION = 1;
 
+export interface DocumentVersionSnapshot {
+  id: string;
+  timestamp: number;
+  title: string;
+  contentHtml: string;
+  wordCount: number;
+  charCount: number;
+  note?: string;
+}
+
 export interface StoredDocument {
   id: string;
   userId: string;
@@ -22,6 +32,14 @@ export interface StoredDocument {
   blob?: Blob;
   storagePath?: string;
   remoteUrl?: string;
+  isFavorite?: boolean;
+  folderId?: string;
+  folderName?: string;
+  lastOpenedAt?: number;
+  isNativeDoc?: boolean;
+  docHtml?: string;
+  versions?: DocumentVersionSnapshot[];
+  deletedAt?: number;
 }
 
 export interface StoredAudioRecording {

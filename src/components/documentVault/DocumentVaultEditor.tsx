@@ -1,0 +1,1103 @@
+// ═══════════════════════════════════════════════════════════
+//  Document Vault 2.0 — Google Docs & MS Word Style Editor
+//  Features:
+//   - Centered realistic page canvas with standard dimensions & margins
+//   - Full formatting ribbon (fonts, sizes, colors, headings, alignments)
+//   - Tables with editable rows & columns + contextual floating controls
+//   - Image insertion (local upload & URL) with resizing
+//   - Hyperlinks, Horizontal lines, Page breaks, Headers & Footers
+//   - Find & Replace (Ctrl+F, Ctrl+H)
+//   - Version history & snapshot restore
+//   - Debounced autosave with persistence confirmation
+//   - Multi-format export (PDF, DOCX, TXT, Print)
+// ═══════════════════════════════════════════════════════════
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import type { DocumentItem, DocumentVersion } from '../../services/documents';
+import {
+  saveNativeDocument,
+  getNativeDocumentHtml,
+  toggleFavoriteDocument,
+  getHtmlStats,
+} from '../../services/documents';
+import DocumentVaultFindReplace from './DocumentVaultFindReplace';
+import DocumentVaultVersionHistory from './DocumentVaultVersionHistory';
+import {
+  exportDocumentAsPdf,
+  exportDocumentAsDocx,
+  exportDocumentAsTxt,
+  printDocument,
+} from './documentVaultExport';
+import './documentVault.css';
+
+interface Props {
+  documentItem: DocumentItem;
+  onBack: () => void;
+  showToast: (msg: string) => void;
+  onDocumentUpdated?: (updated: DocumentItem) => void;
+}
+
+type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
+
+const FONT_FAMILIES = [
+  { label: 'Arial', value: 'Arial, sans-serif' },
+  { label: 'Times New Roman', value: "'Times New Roman', Times, serif" },
+  { label: 'Georgia', value: 'Georgia, serif' },
+  { label: 'Courier New', value: "'Courier New', Courier, monospace" },
+  { label: 'Verdana', value: 'Verdana, Geneva, sans-serif' },
+  { label: 'Trebuchet MS', value: "'Trebuchet MS', Helvetica, sans-serif" },
+  { label: 'Garamond', value: 'Garamond, serif' },
+  { label: 'Roboto', value: 'Roboto, sans-serif' },
+];
+
+const FONT_SIZES = ['8pt', '9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '20pt', '24pt', '30pt', '36pt', '48pt'];
+
+const TEXT_COLORS = [
+  '#000000', '#4b5563', '#1e3a8a', '#2563eb', '#0284c7',
+  '#059669', '#d97706', '#dc2626', '#7c3aed', '#db2777',
+];
+
+const HIGHLIGHT_COLORS = [
+  'transparent', '#fef08a', '#bbf7d0', '#bae6fd', '#fbcfe8',
+  '#fed7aa', '#ddd6fe', '#e2e8f0',
+];
+
+export default function DocumentVaultEditor({
+  documentItem,
+  onBack,
+  showToast,
+  onDocumentUpdated,
+}: Props) {
+  const [doc, setDoc] = useState<DocumentItem>(documentItem);
+  const [title, setTitle] = useState(documentItem.name.replace(/\.[^/.]+$/, ''));
+  const [isFavorite, setIsFavorite] = useState(!!documentItem.isFavorite);
+  const [saveState, setSaveState] = useState<SaveState>('saved');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // Formatting state
+  const [selectedFont, setSelectedFont] = useState('Arial, sans-serif');
+  const [selectedFontSize, setSelectedFontSize] = useState('11pt');
+  const [selectedHeading, setSelectedHeading] = useState('p');
+  const [showTextColorPicker, setShowTextColorPicker] = useState(false);
+  const [showHighlightPicker, setShowHighlightPicker] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+
+  // Stats
+  const [wordCount, setWordCount] = useState(0);
+  const [charCount, setCharCount] = useState(0);
+
+  // Floating controls & modals
+  const [isFindOpen, setIsFindOpen] = useState(false);
+  const [isReplaceMode, setIsReplaceMode] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [showTableModal, setShowTableModal] = useState(false);
+  const [tableRows, setTableRows] = useState(3);
+  const [tableCols, setTableCols] = useState(3);
+  const [activeTable, setActiveTable] = useState<HTMLTableElement | null>(null);
+
+  // Header & Footer
+  const [hasHeader, setHasHeader] = useState(false);
+  const [hasFooter, setHasFooter] = useState(true);
+  const [headerText, setHeaderText] = useState('');
+  const [footerText, setFooterText] = useState('Confidential');
+
+  const editorRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSavedHtmlRef = useRef<string>('');
+
+  // Initial Content Load
+  useEffect(() => {
+    let isMounted = true;
+    void (async () => {
+      try {
+        const html = await getNativeDocumentHtml(doc);
+        if (isMounted && editorRef.current) {
+          editorRef.current.innerHTML = html;
+          lastSavedHtmlRef.current = html;
+          const stats = getHtmlStats(html);
+          setWordCount(stats.words);
+          setCharCount(stats.chars);
+        }
+      } catch (err) {
+        console.warn('Could not load native document html:', err);
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [doc.id]);
+
+  // Execute rich text formatting command
+  const execCmd = (command: string, value: string | undefined = undefined) => {
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    document.execCommand(command, false, value);
+    handleEditorInput();
+  };
+
+  // Safe Document Saving Function
+  const saveDocument = useCallback(
+    async (forceSnapshot = false, milestoneNote?: string) => {
+      if (!editorRef.current) return;
+      const currentHtml = editorRef.current.innerHTML;
+
+      // Avoid unnecessary writes if nothing changed and not forcing snapshot
+      if (!forceSnapshot && currentHtml === lastSavedHtmlRef.current && saveState === 'saved') {
+        return;
+      }
+
+      setSaveState('saving');
+      try {
+        const updated = await saveNativeDocument(doc.id, title, currentHtml, {
+          forceSnapshot,
+          note: milestoneNote,
+        });
+
+        lastSavedHtmlRef.current = currentHtml;
+        setDoc(updated);
+        setSaveState('saved');
+        setHasUnsavedChanges(false);
+        onDocumentUpdated?.(updated);
+      } catch (err: any) {
+        console.warn('Save document error:', err);
+        setSaveState('error');
+        showToast('Save failed: ' + (err?.message || err));
+      }
+    },
+    [doc.id, title, saveState, onDocumentUpdated, showToast]
+  );
+
+  // Debounced Autosave Trigger
+  const handleEditorInput = () => {
+    if (!editorRef.current) return;
+    const currentHtml = editorRef.current.innerHTML;
+
+    // Update stats
+    const stats = getHtmlStats(currentHtml);
+    setWordCount(stats.words);
+    setCharCount(stats.chars);
+
+    setSaveState('unsaved');
+    setHasUnsavedChanges(true);
+
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+    }
+
+    autosaveTimerRef.current = setTimeout(() => {
+      void saveDocument();
+    }, 750);
+  };
+
+  // Keyboard Shortcuts Handler
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+
+      if (isCtrlOrMeta && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void saveDocument(true, 'Manual Save');
+        showToast('💾 Document Saved');
+      } else if (isCtrlOrMeta && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setIsReplaceMode(false);
+        setIsFindOpen(true);
+      } else if (isCtrlOrMeta && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        setIsReplaceMode(true);
+        setIsFindOpen(true);
+      } else if (isCtrlOrMeta && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        printDocument(title);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [saveDocument, title, showToast]);
+
+  // Contextual Table Focus Listener
+  useEffect(() => {
+    const handleSelectionChange = () => {
+      const sel = window.getSelection();
+      if (!sel || !sel.anchorNode || !editorRef.current?.contains(sel.anchorNode)) {
+        setActiveTable(null);
+        return;
+      }
+      let node: Node | null = sel.anchorNode;
+      while (node && node !== editorRef.current) {
+        if (node.nodeName.toLowerCase() === 'table') {
+          setActiveTable(node as HTMLTableElement);
+          return;
+        }
+        node = node.parentNode;
+      }
+      setActiveTable(null);
+    };
+
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => document.removeEventListener('selectionchange', handleSelectionChange);
+  }, []);
+
+  // Table Manipulation Controls
+  const handleInsertTable = () => {
+    if (!editorRef.current) return;
+    let tableHtml = '<table style="width:100%; border-collapse:collapse; margin:16px 0;"><thead><tr>';
+    for (let c = 0; c < tableCols; c++) {
+      tableHtml += `<th style="border:1px solid #cbd5e1; padding:8px 12px; background:#f1f5f9;">Header ${c + 1}</th>`;
+    }
+    tableHtml += '</tr></thead><tbody>';
+    for (let r = 0; r < tableRows - 1; r++) {
+      tableHtml += '<tr>';
+      for (let c = 0; c < tableCols; c++) {
+        tableHtml += '<td style="border:1px solid #cbd5e1; padding:8px 12px;">Cell</td>';
+      }
+      tableHtml += '</tr>';
+    }
+    tableHtml += '</tbody></table><p><br></p>';
+
+    document.execCommand('insertHTML', false, tableHtml);
+    setShowTableModal(false);
+    handleEditorInput();
+  };
+
+  const handleAddTableRow = () => {
+    if (!activeTable) return;
+    const cols = activeTable.rows[0]?.cells.length || 1;
+    const row = activeTable.insertRow();
+    for (let i = 0; i < cols; i++) {
+      const cell = row.insertCell();
+      cell.style.border = '1px solid #cbd5e1';
+      cell.style.padding = '8px 12px';
+      cell.textContent = 'Cell';
+    }
+    handleEditorInput();
+  };
+
+  const handleAddTableCol = () => {
+    if (!activeTable) return;
+    for (let i = 0; i < activeTable.rows.length; i++) {
+      const row = activeTable.rows[i];
+      const cell = i === 0 && row.parentElement?.tagName.toLowerCase() === 'thead'
+        ? document.createElement('th')
+        : row.insertCell();
+      cell.style.border = '1px solid #cbd5e1';
+      cell.style.padding = '8px 12px';
+      cell.textContent = i === 0 ? 'Header' : 'Cell';
+      if (cell.tagName.toLowerCase() === 'th') {
+        cell.style.background = '#f1f5f9';
+        row.appendChild(cell);
+      }
+    }
+    handleEditorInput();
+  };
+
+  const handleDeleteTableRow = () => {
+    if (!activeTable || activeTable.rows.length <= 1) return;
+    activeTable.deleteRow(activeTable.rows.length - 1);
+    handleEditorInput();
+  };
+
+  const handleDeleteTableCol = () => {
+    if (!activeTable) return;
+    for (let i = 0; i < activeTable.rows.length; i++) {
+      const row = activeTable.rows[i];
+      if (row.cells.length > 1) {
+        row.deleteCell(row.cells.length - 1);
+      }
+    }
+    handleEditorInput();
+  };
+
+  const handleDeleteTable = () => {
+    if (!activeTable) return;
+    activeTable.remove();
+    setActiveTable(null);
+    handleEditorInput();
+  };
+
+  // Image Upload Insertion
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const imgHtml = `<p><img src="${dataUrl}" style="max-width:100%; height:auto; border-radius:4px; margin:12px 0;" alt="Inserted Document Image" /></p><p><br></p>`;
+      document.execCommand('insertHTML', false, imgHtml);
+      handleEditorInput();
+    };
+    reader.readAsDataURL(file);
+    if (imageInputRef.current) imageInputRef.current.value = '';
+  };
+
+  // Insert Hyperlink Dialog
+  const handleInsertLink = () => {
+    const url = prompt('Enter URL for link (e.g. https://example.com):');
+    if (!url) return;
+    const cleanUrl = url.startsWith('http') ? url : `https://${url}`;
+    document.execCommand('createLink', false, cleanUrl);
+    handleEditorInput();
+  };
+
+  // Toggle Favorite
+  const handleToggleFavorite = async () => {
+    try {
+      const newState = await toggleFavoriteDocument(doc.id);
+      setIsFavorite(newState);
+      showToast(newState ? '⭐ Added to Favorites' : 'Removed from Favorites');
+    } catch {
+      showToast('Could not update favorite');
+    }
+  };
+
+  // Handle Back with Unsaved Check
+  const handleSafeBack = () => {
+    if (hasUnsavedChanges) {
+      if (confirm('You have unsaved changes. Save before returning?')) {
+        void saveDocument(true).then(() => onBack());
+        return;
+      }
+    }
+    onBack();
+  };
+
+  return (
+    <div className="document-vault-editor" role="main">
+      {/* ─── Top App Bar ─── */}
+      <header className="doc-editor-topbar">
+        <div className="doc-topbar-left">
+          <button
+            type="button"
+            className="doc-back-btn"
+            onClick={handleSafeBack}
+            title="Return to Document Vault"
+          >
+            <span>←</span>
+            <span>Vault</span>
+          </button>
+
+          <span style={{ fontSize: '20px' }}>📘</span>
+
+          <div className="doc-title-editor-wrap">
+            <input
+              type="text"
+              className="doc-title-input"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setSaveState('unsaved');
+                setHasUnsavedChanges(true);
+              }}
+              onBlur={() => void saveDocument()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              title="Click to rename document"
+              placeholder="Untitled Document"
+            />
+            <button
+              type="button"
+              className={`doc-star-btn ${isFavorite ? 'starred' : ''}`}
+              onClick={handleToggleFavorite}
+              title={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+            >
+              ★
+            </button>
+          </div>
+
+          {/* Real-time Save Status Pill */}
+          <div className={`doc-save-status-pill ${saveState}`}>
+            <span>
+              {saveState === 'saved'
+                ? '🟢 Saved to Vault'
+                : saveState === 'saving'
+                ? '🟡 Saving changes…'
+                : saveState === 'error'
+                ? '🔴 Offline Draft'
+                : '🟠 Unsaved edits'}
+            </span>
+          </div>
+        </div>
+
+        <div className="doc-topbar-right">
+          {/* Version History Button */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => setIsHistoryOpen(true)}
+            title="Document Version History & Snapshots"
+            style={{ gap: '6px', padding: '0 10px', height: '32px' }}
+          >
+            <span>🕒</span>
+            <span>History</span>
+          </button>
+
+          {/* Export Dropdown */}
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="doc-ribbon-btn active"
+              onClick={() => setShowExportMenu(!showExportMenu)}
+              title="Export Document"
+              style={{ gap: '6px', padding: '0 12px', height: '32px', fontWeight: 600 }}
+            >
+              <span>📄</span>
+              <span>Export</span>
+              <span style={{ fontSize: '10px' }}>▼</span>
+            </button>
+
+            {showExportMenu && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 4px)',
+                  right: 0,
+                  background: 'var(--surface, #ffffff)',
+                  border: '1px solid var(--border, #cbd5e1)',
+                  borderRadius: '8px',
+                  boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+                  minWidth: '200px',
+                  zIndex: 10000,
+                  padding: '6px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px',
+                }}
+              >
+                <button
+                  type="button"
+                  className="doc-ribbon-btn"
+                  style={{ width: '100%', justifyContent: 'flex-start', padding: '8px 10px', gap: '8px' }}
+                  onClick={async () => {
+                    setShowExportMenu(false);
+                    showToast('Generating PDF…');
+                    await exportDocumentAsPdf(title, editorRef.current, headerText, footerText);
+                  }}
+                >
+                  <span>📕</span>
+                  <span>PDF Document (.pdf)</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ribbon-btn"
+                  style={{ width: '100%', justifyContent: 'flex-start', padding: '8px 10px', gap: '8px' }}
+                  onClick={async () => {
+                    setShowExportMenu(false);
+                    showToast('Generating Word Document…');
+                    await exportDocumentAsDocx(title, editorRef.current);
+                  }}
+                >
+                  <span>📘</span>
+                  <span>Word Document (.docx)</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ribbon-btn"
+                  style={{ width: '100%', justifyContent: 'flex-start', padding: '8px 10px', gap: '8px' }}
+                  onClick={async () => {
+                    setShowExportMenu(false);
+                    await exportDocumentAsTxt(title, editorRef.current);
+                  }}
+                >
+                  <span>📄</span>
+                  <span>Plain Text (.txt)</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Print Button */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => printDocument(title)}
+            title="Print document (Ctrl+P)"
+            style={{ width: '32px', height: '32px' }}
+          >
+            🖨️
+          </button>
+
+          {/* Manual Save Button */}
+          <button
+            type="button"
+            className="doc-ribbon-btn active"
+            onClick={() => {
+              void saveDocument(true, 'Manual Save');
+              showToast('💾 Saved to Vault');
+            }}
+            title="Save changes (Ctrl+S)"
+            style={{ padding: '0 12px', height: '32px', fontWeight: 700 }}
+          >
+            💾 Save
+          </button>
+        </div>
+      </header>
+
+      {/* ─── Google Docs & MS Word Style Formatting Ribbon ─── */}
+      <section className="doc-ribbon-container" aria-label="Formatting Ribbon">
+        {/* Row 1: Font, Size, Style, Text Formatting */}
+        <div className="doc-ribbon-row">
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('undo')}
+            title="Undo (Ctrl+Z)"
+          >
+            ↺
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('redo')}
+            title="Redo (Ctrl+Y)"
+          >
+            ↻
+          </button>
+
+          <div className="doc-ribbon-sep" />
+
+          {/* Font Family Selector */}
+          <select
+            className="doc-ribbon-select"
+            value={selectedFont}
+            onChange={(e) => {
+              setSelectedFont(e.target.value);
+              execCmd('fontName', e.target.value);
+            }}
+            title="Font Family"
+          >
+            {FONT_FAMILIES.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+
+          {/* Font Size Selector */}
+          <select
+            className="doc-ribbon-select"
+            value={selectedFontSize}
+            onChange={(e) => {
+              setSelectedFontSize(e.target.value);
+              // Map pt to font size command or wrap in span
+              execCmd('fontSize', '3');
+            }}
+            title="Font Size"
+            style={{ width: '70px' }}
+          >
+            {FONT_SIZES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+
+          {/* Headings Selector */}
+          <select
+            className="doc-ribbon-select"
+            value={selectedHeading}
+            onChange={(e) => {
+              setSelectedHeading(e.target.value);
+              execCmd('formatBlock', `<${e.target.value}>`);
+            }}
+            title="Paragraph Style"
+          >
+            <option value="p">Normal Text</option>
+            <option value="h1">Title (H1)</option>
+            <option value="h2">Subtitle (H2)</option>
+            <option value="h3">Heading (H3)</option>
+            <option value="h4">Subheading (H4)</option>
+            <option value="blockquote">Quote</option>
+          </select>
+
+          <div className="doc-ribbon-sep" />
+
+          {/* Bold, Italic, Underline, Strikethrough */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('bold')}
+            title="Bold (Ctrl+B)"
+            style={{ fontWeight: 800 }}
+          >
+            B
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('italic')}
+            title="Italic (Ctrl+I)"
+            style={{ fontStyle: 'italic' }}
+          >
+            I
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('underline')}
+            title="Underline (Ctrl+U)"
+            style={{ textDecoration: 'underline' }}
+          >
+            U
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('strikeThrough')}
+            title="Strikethrough"
+            style={{ textDecoration: 'line-through' }}
+          >
+            S
+          </button>
+
+          {/* Text Color Picker */}
+          <div className="doc-color-swatch-wrap">
+            <button
+              type="button"
+              className="doc-ribbon-btn"
+              onClick={() => setShowTextColorPicker(!showTextColorPicker)}
+              title="Text Color"
+              style={{ fontWeight: 700, borderBottom: '3px solid #2563eb' }}
+            >
+              A
+            </button>
+            {showTextColorPicker && (
+              <div className="doc-color-palette-popover">
+                {TEXT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className="doc-color-circle"
+                    style={{ backgroundColor: c }}
+                    onClick={() => {
+                      execCmd('foreColor', c);
+                      setShowTextColorPicker(false);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Highlight Color Picker */}
+          <div className="doc-color-swatch-wrap">
+            <button
+              type="button"
+              className="doc-ribbon-btn"
+              onClick={() => setShowHighlightPicker(!showHighlightPicker)}
+              title="Highlight Color"
+              style={{ background: '#fef08a', color: '#1f2937' }}
+            >
+              ✎
+            </button>
+            {showHighlightPicker && (
+              <div className="doc-color-palette-popover">
+                {HIGHLIGHT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className="doc-color-circle"
+                    style={{ backgroundColor: c, border: c === 'transparent' ? '1px dashed #94a3b8' : undefined }}
+                    onClick={() => {
+                      execCmd('hiliteColor', c);
+                      setShowHighlightPicker(false);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="doc-ribbon-sep" />
+
+          {/* Text Alignment */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('justifyLeft')}
+            title="Align Left"
+          >
+            ≡
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('justifyCenter')}
+            title="Align Center"
+          >
+            ⩶
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('justifyRight')}
+            title="Align Right"
+          >
+            ≣
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('justifyFull')}
+            title="Justify"
+          >
+            ▤
+          </button>
+        </div>
+
+        {/* Row 2: Lists, Indent, Tables, Images, Links, Breaks, Header/Footer, Find */}
+        <div className="doc-ribbon-row">
+          {/* Lists */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('insertUnorderedList')}
+            title="Bulleted List"
+          >
+            •≡
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('insertOrderedList')}
+            title="Numbered List"
+          >
+            1.≡
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('outdent')}
+            title="Decrease Indent"
+          >
+            ⇤
+          </button>
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('indent')}
+            title="Increase Indent"
+          >
+            ⇥
+          </button>
+
+          <div className="doc-ribbon-sep" />
+
+          {/* Insert Table */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => setShowTableModal(true)}
+            title="Insert Table"
+            style={{ gap: '4px' }}
+          >
+            <span>▦</span>
+            <span>Table</span>
+          </button>
+
+          {/* Insert Image */}
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={handleImageUpload}
+          />
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => imageInputRef.current?.click()}
+            title="Insert Image from device"
+            style={{ gap: '4px' }}
+          >
+            <span>🖼️</span>
+            <span>Image</span>
+          </button>
+
+          {/* Insert Link */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={handleInsertLink}
+            title="Insert Link"
+          >
+            🔗
+          </button>
+
+          {/* Horizontal Rule */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('insertHorizontalRule')}
+            title="Horizontal Line"
+          >
+            ―
+          </button>
+
+          {/* Page Break */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => {
+              const breakHtml = '<div class="doc-page-break" style="page-break-after:always; border-top:2px dashed #cbd5e1; margin:28px 0; text-align:center; color:#94a3b8; font-size:11px; user-select:none;">--- Page Break ---</div><p><br></p>';
+              document.execCommand('insertHTML', false, breakHtml);
+              handleEditorInput();
+            }}
+            title="Insert Page Break"
+          >
+            ⎘ Break
+          </button>
+
+          {/* Date & Time */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => {
+              const dateStr = new Date().toLocaleDateString([], {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              });
+              document.execCommand('insertText', false, ` ${dateStr} `);
+              handleEditorInput();
+            }}
+            title="Insert Date Stamp"
+          >
+            📅 Date
+          </button>
+
+          <div className="doc-ribbon-sep" />
+
+          {/* Header & Footer Toggles */}
+          <button
+            type="button"
+            className={`doc-ribbon-btn ${hasHeader ? 'active' : ''}`}
+            onClick={() => setHasHeader(!hasHeader)}
+            title="Toggle Document Header"
+          >
+            Header
+          </button>
+          <button
+            type="button"
+            className={`doc-ribbon-btn ${hasFooter ? 'active' : ''}`}
+            onClick={() => setHasFooter(!hasFooter)}
+            title="Toggle Document Footer"
+          >
+            Footer
+          </button>
+
+          <div className="doc-ribbon-sep" />
+
+          {/* Clear Formatting */}
+          <button
+            type="button"
+            className="doc-ribbon-btn"
+            onClick={() => execCmd('removeFormat')}
+            title="Clear Formatting"
+          >
+            ⌫ Clear
+          </button>
+
+          {/* Find & Replace Trigger */}
+          <button
+            type="button"
+            className={`doc-ribbon-btn ${isFindOpen ? 'active' : ''}`}
+            onClick={() => {
+              setIsReplaceMode(false);
+              setIsFindOpen(!isFindOpen);
+            }}
+            title="Find and Replace (Ctrl+F)"
+            style={{ gap: '4px', marginLeft: 'auto' }}
+          >
+            <span>🔍</span>
+            <span>Find & Replace</span>
+          </button>
+        </div>
+      </section>
+
+      {/* ─── Main Editing Workspace Canvas ─── */}
+      <main className="doc-workspace-desk">
+        <div style={{ position: 'relative', width: '100%', maxWidth: '816px' }}>
+          {/* Floating Contextual Table Toolbar */}
+          {activeTable && (
+            <div className="doc-table-floating-bar" role="toolbar" aria-label="Table controls">
+              <span>▦ Table:</span>
+              <button type="button" className="doc-table-btn" onClick={handleAddTableRow}>
+                + Row
+              </button>
+              <button type="button" className="doc-table-btn" onClick={handleAddTableCol}>
+                + Col
+              </button>
+              <button type="button" className="doc-table-btn" onClick={handleDeleteTableRow}>
+                - Row
+              </button>
+              <button type="button" className="doc-table-btn" onClick={handleDeleteTableCol}>
+                - Col
+              </button>
+              <button type="button" className="doc-table-btn danger" onClick={handleDeleteTable}>
+                Delete Table
+              </button>
+            </div>
+          )}
+
+          {/* Realistic Centered Page Canvas */}
+          <div className="doc-page-canvas">
+            {/* Optional Header Area */}
+            {hasHeader && (
+              <div className="doc-canvas-header" contentEditable={false}>
+                <input
+                  type="text"
+                  placeholder="Document Header Text…"
+                  value={headerText}
+                  onChange={(e) => setHeaderText(e.target.value)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    fontSize: '11px',
+                    color: '#94a3b8',
+                    outline: 'none',
+                    width: '70%',
+                  }}
+                />
+                <span>Voice Diary Document Vault</span>
+              </div>
+            )}
+
+            {/* Main Rich Text Content Area */}
+            <div
+              ref={editorRef}
+              contentEditable
+              suppressContentEditableWarning
+              onInput={handleEditorInput}
+              style={{ minHeight: '800px', outline: 'none' }}
+              aria-label="Document Content"
+            />
+
+            {/* Optional Footer Area with Page Numbers */}
+            {hasFooter && (
+              <div className="doc-canvas-footer" contentEditable={false}>
+                <input
+                  type="text"
+                  placeholder="Footer Note…"
+                  value={footerText}
+                  onChange={(e) => setFooterText(e.target.value)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    fontSize: '11px',
+                    color: '#94a3b8',
+                    outline: 'none',
+                    width: '60%',
+                  }}
+                />
+                <span>Page 1</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {/* ─── Bottom Status Bar ─── */}
+      <footer className="doc-editor-statusbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <span>
+            <strong>{wordCount}</strong> words
+          </span>
+          <span>•</span>
+          <span>
+            <strong>{charCount}</strong> characters
+          </span>
+          <span>•</span>
+          <span>
+            ~{Math.max(1, Math.ceil(wordCount / 200))} min read
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span>Page 1 of 1</span>
+          <span>•</span>
+          <span>100% standard layout</span>
+        </div>
+      </footer>
+
+      {/* ─── Find & Replace Floating Bar ─── */}
+      <DocumentVaultFindReplace
+        isOpen={isFindOpen}
+        isReplaceMode={isReplaceMode}
+        editorRef={editorRef}
+        onClose={() => setIsFindOpen(false)}
+        onContentChanged={handleEditorInput}
+      />
+
+      {/* ─── Version History Drawer ─── */}
+      <DocumentVaultVersionHistory
+        isOpen={isHistoryOpen}
+        doc={doc}
+        currentHtml={editorRef.current?.innerHTML || ''}
+        onClose={() => setIsHistoryOpen(false)}
+        onCreateMilestone={async (name) => {
+          await saveDocument(true, name);
+          showToast(`Snapshot "${name}" saved!`);
+        }}
+        onRestoreVersion={async (version: DocumentVersion) => {
+          if (editorRef.current) {
+            editorRef.current.innerHTML = version.contentHtml;
+            handleEditorInput();
+            await saveDocument(true, `Restored from ${new Date(version.timestamp).toLocaleTimeString()}`);
+            showToast('Document restored successfully');
+          }
+        }}
+      />
+
+      {/* ─── Table Insertion Modal ─── */}
+      {showTableModal && (
+        <div className="pin-overlay" onClick={() => setShowTableModal(false)}>
+          <div className="pin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '360px' }}>
+            <h3 className="confirm-title">Insert Table</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', margin: '16px 0' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: 4 }}>
+                  Rows
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  value={tableRows}
+                  onChange={(e) => setTableRows(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="date-picker-input text-input"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: 4 }}>
+                  Columns
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={tableCols}
+                  onChange={(e) => setTableCols(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="date-picker-input text-input"
+                />
+              </div>
+            </div>
+            <div className="pin-actions">
+              <button type="button" className="action-btn" onClick={() => setShowTableModal(false)}>
+                Cancel
+              </button>
+              <button type="button" className="action-btn primary" onClick={handleInsertTable}>
+                Insert Table
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

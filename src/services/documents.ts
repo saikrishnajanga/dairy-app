@@ -62,6 +62,23 @@ export const DOCUMENT_CATEGORIES = ['All', 'Personal', 'Work', 'Journal', 'Recei
 
 export type DocumentCategory = typeof DOCUMENT_CATEGORIES[number];
 
+export interface DocumentVersion {
+  id: string;
+  timestamp: number;
+  title: string;
+  contentHtml: string;
+  wordCount: number;
+  charCount: number;
+  note?: string;
+}
+
+export interface DocumentFolder {
+  id: string;
+  name: string;
+  color?: string;
+  createdAt: number;
+}
+
 export interface DocumentItem {
   id: string;
   userId: string;
@@ -74,6 +91,14 @@ export interface DocumentItem {
   remoteUrl?: string;
   storagePath?: string;
   hasLocalBlob?: boolean;
+  isFavorite?: boolean;
+  folderId?: string;
+  folderName?: string;
+  lastOpenedAt?: number;
+  isNativeDoc?: boolean;
+  docHtml?: string;
+  versions?: DocumentVersion[];
+  deletedAt?: number;
 }
 
 /** Check if file is supported */
@@ -373,6 +398,13 @@ export async function listDocuments(): Promise<DocumentItem[]> {
       remoteUrl: d.remoteUrl,
       storagePath: d.storagePath,
       hasLocalBlob: memoryBlobCache.has(d.id) || !!d.blob,
+      isFavorite: d.isFavorite,
+      folderId: d.folderId,
+      folderName: d.folderName,
+      lastOpenedAt: d.lastOpenedAt,
+      isNativeDoc: d.isNativeDoc,
+      docHtml: d.docHtml,
+      versions: d.versions,
     }));
 }
 
@@ -914,4 +946,470 @@ export async function deleteDocument(doc: DocumentItem): Promise<void> {
       type: 'info',
     });
   } catch {}
+}
+
+// ═══════════════════════════════════════════════════════════
+//  Document Vault 2.0 — Professional Document Management & Editor
+// ═══════════════════════════════════════════════════════════
+
+const FOLDERS_KEY_PREFIX = 'vd_doc_folders::';
+
+/** Get user-defined document folders */
+export function getDocumentFolders(userId?: string): DocumentFolder[] {
+  try {
+    const uid = userId || getCurrentUserId() || 'local_user';
+    const raw = localStorage.getItem(`${FOLDERS_KEY_PREFIX}${uid}`);
+    if (!raw) return [];
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
+
+/** Save user-defined document folders */
+export function saveDocumentFolders(folders: DocumentFolder[], userId?: string): void {
+  try {
+    const uid = userId || getCurrentUserId() || 'local_user';
+    localStorage.setItem(`${FOLDERS_KEY_PREFIX}${uid}`, JSON.stringify(folders));
+  } catch {}
+}
+
+/** Create a new document folder */
+export function createDocumentFolder(name: string, color?: string): DocumentFolder {
+  const folders = getDocumentFolders();
+  const newFolder: DocumentFolder = {
+    id: 'fld_' + genId(),
+    name: name.trim(),
+    color: color || '#3b82f6',
+    createdAt: Date.now(),
+  };
+  folders.push(newFolder);
+  saveDocumentFolders(folders);
+  return newFolder;
+}
+
+/** Delete a document folder */
+export function deleteDocumentFolder(folderId: string): void {
+  const folders = getDocumentFolders().filter((f) => f.id !== folderId);
+  saveDocumentFolders(folders);
+}
+
+/** Compute word and character counts from HTML */
+export function getHtmlStats(html: string): { words: number; chars: number } {
+  if (!html) return { words: 0, chars: 0 };
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  const text = (div.textContent || div.innerText || '').trim();
+  const chars = text.length;
+  const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+  return { words, chars };
+}
+
+/**
+ * Create a brand new editable native document directly in Document Vault.
+ */
+export async function createBlankDocument(
+  title: string = 'Untitled Document',
+  category: string = 'Personal',
+  initialHtml: string = '<p><br></p>',
+  folderId?: string,
+  folderName?: string
+): Promise<DocumentItem> {
+  const userId = getCurrentUserId() || 'local_user';
+  const docId = genId();
+  const safeTitle = title.trim() || 'Untitled Document';
+  const fileName = safeTitle.endsWith('.docx')
+    ? safeTitle
+    : safeTitle.endsWith('.doc')
+    ? safeTitle
+    : `${safeTitle}.docx`;
+
+  const storagePath = `${userId}/${docId}_${fileName.replace(/[^\w.-]/g, '_')}`;
+  const now = Date.now();
+  const blob = new Blob([initialHtml], { type: 'text/html;charset=utf-8' });
+
+  const stats = getHtmlStats(initialHtml);
+  const initialVersion: DocumentVersion = {
+    id: 'ver_' + genId(),
+    timestamp: now,
+    title: safeTitle,
+    contentHtml: initialHtml,
+    wordCount: stats.words,
+    charCount: stats.chars,
+    note: 'Initial creation',
+  };
+
+  const storedDoc: StoredDocument = {
+    id: docId,
+    userId,
+    name: fileName,
+    fileSize: blob.size,
+    mimeType: 'text/html;charset=utf-8',
+    category: folderName || category,
+    createdAt: now,
+    updatedAt: now,
+    lastOpenedAt: now,
+    blob,
+    storagePath,
+    isFavorite: false,
+    folderId,
+    folderName,
+    isNativeDoc: true,
+    docHtml: initialHtml,
+    versions: [initialVersion],
+  };
+
+  memoryBlobCache.set(docId, blob);
+  void saveToNativeFs(docId, blob);
+  await dbSaveDocument(storedDoc);
+
+  // Cloud sync if authenticated
+  if (isSupabaseConfigured() && getCurrentUserId()) {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        await supabase.storage
+          .from('documents')
+          .upload(storagePath, blob, { upsert: true, contentType: 'text/html;charset=utf-8' });
+        await supabase.from('documents').upsert({
+          id: docId,
+          user_id: userId,
+          name: fileName,
+          file_size: blob.size,
+          mime_type: 'text/html;charset=utf-8',
+          category: storedDoc.category,
+          storage_path: storagePath,
+          created_at: new Date(now).toISOString(),
+          updated_at: new Date(now).toISOString(),
+        }).catch(() => {});
+      } catch (err) {
+        console.warn('Could not sync new document to cloud:', err);
+      }
+    }
+  }
+
+  return {
+    id: storedDoc.id,
+    userId: storedDoc.userId,
+    name: storedDoc.name,
+    fileSize: storedDoc.fileSize,
+    mimeType: storedDoc.mimeType,
+    category: storedDoc.category,
+    createdAt: storedDoc.createdAt,
+    updatedAt: storedDoc.updatedAt,
+    lastOpenedAt: storedDoc.lastOpenedAt,
+    storagePath: storedDoc.storagePath,
+    hasLocalBlob: true,
+    isFavorite: false,
+    folderId,
+    folderName,
+    isNativeDoc: true,
+    docHtml: initialHtml,
+    versions: [initialVersion],
+  };
+}
+
+/**
+ * Save native document content with version snapshot tracking and reliable autosave.
+ */
+export async function saveNativeDocument(
+  docId: string,
+  title: string,
+  htmlContent: string,
+  options?: { note?: string; forceSnapshot?: boolean }
+): Promise<DocumentItem> {
+  const local = await dbGetDocumentById(docId);
+  if (!local) throw new Error('Document not found in vault.');
+
+  // Safe Serialization Protection: Never overwrite valid content with blank content
+  const currentHtml = local.docHtml || '';
+  const newHtmlClean = (htmlContent || '').trim();
+  if (!newHtmlClean && currentHtml && currentHtml.replace(/<[^>]*>/g, '').trim().length > 10) {
+    throw new Error('Safety guard: Empty content cannot overwrite existing document.');
+  }
+
+  const now = Date.now();
+  const safeTitle = title.trim() || local.name || 'Untitled Document';
+  const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+
+  local.name = safeTitle;
+  local.docHtml = htmlContent;
+  local.blob = blob;
+  local.fileSize = blob.size;
+  local.updatedAt = now;
+  local.lastOpenedAt = now;
+  local.isNativeDoc = true;
+
+  // Manage version history snapshots
+  const versions: DocumentVersion[] = local.versions || [];
+  const stats = getHtmlStats(htmlContent);
+  const lastVer = versions[versions.length - 1];
+
+  // Snapshot if forced or if > 4 minutes since last version and content has changed
+  const shouldSnapshot =
+    options?.forceSnapshot ||
+    !lastVer ||
+    (now - lastVer.timestamp > 4 * 60 * 1000 && lastVer.contentHtml !== htmlContent);
+
+  if (shouldSnapshot) {
+    const newVer: DocumentVersion = {
+      id: 'ver_' + genId(),
+      timestamp: now,
+      title: safeTitle,
+      contentHtml: htmlContent,
+      wordCount: stats.words,
+      charCount: stats.chars,
+      note: options?.note || (options?.forceSnapshot ? 'Manual checkpoint' : 'Autosave snapshot'),
+    };
+    versions.push(newVer);
+    // Keep up to 25 versions to avoid infinite growth
+    if (versions.length > 25) {
+      versions.shift();
+    }
+    local.versions = versions;
+  }
+
+  memoryBlobCache.set(docId, blob);
+  void saveToNativeFs(docId, blob);
+  await dbSaveDocument(local);
+
+  // Sync to Supabase
+  if (local.storagePath && isSupabaseConfigured() && getCurrentUserId()) {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        await supabase.storage
+          .from('documents')
+          .upload(local.storagePath, blob, {
+            upsert: true,
+            contentType: 'text/html;charset=utf-8',
+          });
+
+        await supabase
+          .from('documents')
+          .update({
+            name: local.name,
+            file_size: blob.size,
+            category: local.category,
+            updated_at: new Date(now).toISOString(),
+          })
+          .eq('id', docId);
+      } catch (err) {
+        console.warn('Cloud sync error during document save:', err);
+      }
+    }
+  }
+
+  return {
+    id: local.id,
+    userId: local.userId,
+    name: local.name,
+    fileSize: local.fileSize,
+    mimeType: local.mimeType,
+    category: local.category,
+    createdAt: local.createdAt,
+    updatedAt: local.updatedAt,
+    lastOpenedAt: local.lastOpenedAt,
+    storagePath: local.storagePath,
+    hasLocalBlob: true,
+    isFavorite: local.isFavorite,
+    folderId: local.folderId,
+    folderName: local.folderName,
+    isNativeDoc: true,
+    docHtml: local.docHtml,
+    versions: local.versions,
+  };
+}
+
+/**
+ * Get native HTML content of a document (with fallbacks for older documents).
+ */
+export async function getNativeDocumentHtml(doc: DocumentItem): Promise<string> {
+  const local = await dbGetDocumentById(doc.id);
+  if (local?.docHtml) {
+    return local.docHtml;
+  }
+
+  // Extract from blob or text content
+  try {
+    const blob = await getDocumentBlob(doc);
+    const text = await getDocumentTextContent(doc);
+    if (!text || !text.trim()) {
+      return '<p><br></p>';
+    }
+
+    // Convert extracted text/paragraphs to HTML
+    const paragraphs = text
+      .split(/\n\n+/)
+      .map((p) => `<p>${p.replace(/\n/g, '<br/>')}</p>`)
+      .join('');
+
+    return paragraphs || '<p><br></p>';
+  } catch {
+    return '<p><br></p>';
+  }
+}
+
+/**
+ * Duplicate a document in Document Vault ("Make a copy").
+ */
+export async function duplicateDocument(docId: string): Promise<DocumentItem> {
+  const local = await dbGetDocumentById(docId);
+  if (!local) throw new Error('Document not found in vault.');
+
+  const userId = getCurrentUserId() || 'local_user';
+  const newId = genId();
+  const nameParts = local.name.split('.');
+  const ext = nameParts.length > 1 ? '.' + nameParts.pop() : '';
+  const base = nameParts.join('.');
+  const newName = `Copy of ${base}${ext}`;
+  const now = Date.now();
+  const newStoragePath = `${userId}/${newId}_${newName.replace(/[^\w.-]/g, '_')}`;
+
+  const blob = local.blob ? new Blob([local.blob], { type: local.mimeType }) : new Blob([local.docHtml || ''], { type: 'text/html' });
+
+  const duplicated: StoredDocument = {
+    ...local,
+    id: newId,
+    name: newName,
+    createdAt: now,
+    updatedAt: now,
+    lastOpenedAt: now,
+    storagePath: newStoragePath,
+    blob,
+    isFavorite: false,
+    versions: local.versions ? [...local.versions] : [],
+  };
+
+  memoryBlobCache.set(newId, blob);
+  void saveToNativeFs(newId, blob);
+  await dbSaveDocument(duplicated);
+
+  // Cloud sync if online
+  if (isSupabaseConfigured() && getCurrentUserId()) {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        await supabase.storage.from('documents').upload(newStoragePath, blob, { upsert: true });
+        await supabase.from('documents').upsert({
+          id: newId,
+          user_id: userId,
+          name: newName,
+          file_size: blob.size,
+          mime_type: duplicated.mimeType,
+          category: duplicated.category,
+          storage_path: newStoragePath,
+          created_at: new Date(now).toISOString(),
+          updated_at: new Date(now).toISOString(),
+        }).catch(() => {});
+      } catch (err) {
+        console.warn('Cloud sync error duplicating document:', err);
+      }
+    }
+  }
+
+  void addNotification({
+    title: '📄 Document Duplicated',
+    message: `Created "${newName}"`,
+    type: 'success',
+  });
+
+  return {
+    id: duplicated.id,
+    userId: duplicated.userId,
+    name: duplicated.name,
+    fileSize: duplicated.fileSize,
+    mimeType: duplicated.mimeType,
+    category: duplicated.category,
+    createdAt: duplicated.createdAt,
+    updatedAt: duplicated.updatedAt,
+    lastOpenedAt: duplicated.lastOpenedAt,
+    storagePath: duplicated.storagePath,
+    hasLocalBlob: true,
+    isFavorite: false,
+    folderId: duplicated.folderId,
+    folderName: duplicated.folderName,
+    isNativeDoc: duplicated.isNativeDoc,
+    docHtml: duplicated.docHtml,
+    versions: duplicated.versions,
+  };
+}
+
+/**
+ * Toggle favorite status of a document.
+ */
+export async function toggleFavoriteDocument(docId: string): Promise<boolean> {
+  const local = await dbGetDocumentById(docId);
+  if (!local) throw new Error('Document not found in vault.');
+
+  local.isFavorite = !local.isFavorite;
+  local.updatedAt = Date.now();
+  await dbSaveDocument(local);
+  return local.isFavorite;
+}
+
+/**
+ * Move a document to a folder or category.
+ */
+export async function moveDocumentToFolder(
+  docId: string,
+  folderId?: string,
+  folderName?: string
+): Promise<void> {
+  const local = await dbGetDocumentById(docId);
+  if (!local) throw new Error('Document not found in vault.');
+
+  local.folderId = folderId;
+  local.folderName = folderName;
+  if (folderName) {
+    local.category = folderName;
+  }
+  local.updatedAt = Date.now();
+  await dbSaveDocument(local);
+
+  if (isSupabaseConfigured() && getCurrentUserId()) {
+    const supabase = getSupabase();
+    if (supabase) {
+      await supabase
+        .from('documents')
+        .update({
+          category: local.category,
+          updated_at: new Date(local.updatedAt).toISOString(),
+        })
+        .eq('id', docId)
+        .catch(() => {});
+    }
+  }
+}
+
+/**
+ * Record document opened timestamp for Recently Opened shelf.
+ */
+export async function recordDocumentOpened(docId: string): Promise<void> {
+  const local = await dbGetDocumentById(docId);
+  if (local) {
+    local.lastOpenedAt = Date.now();
+    await dbSaveDocument(local);
+  }
+}
+
+/**
+ * Restore a document to a previous version snapshot.
+ */
+export async function restoreDocumentVersion(
+  docId: string,
+  versionId: string
+): Promise<DocumentItem> {
+  const local = await dbGetDocumentById(docId);
+  if (!local) throw new Error('Document not found in vault.');
+
+  const versions = local.versions || [];
+  const target = versions.find((v) => v.id === versionId);
+  if (!target) throw new Error('Version snapshot not found.');
+
+  // Create a restoration checkpoint before restoring
+  return await saveNativeDocument(docId, local.name, target.contentHtml, {
+    note: `Restored to version from ${new Date(target.timestamp).toLocaleString()}`,
+    forceSnapshot: true,
+  });
 }

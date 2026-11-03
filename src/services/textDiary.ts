@@ -36,6 +36,14 @@ export interface TextDiaryEntry {
   updatedAt?: number;
   /** Whether this entry is in Locked Diaries */
   locked: boolean;
+  /** Whether note is pinned to top */
+  pinned?: boolean;
+  /** Note custom background color theme */
+  color?: string;
+  /** Whether note is archived */
+  archived?: boolean;
+  /** Optional reminder date string or timestamp */
+  reminderDate?: string;
 }
 
 const DIARY_KEY_BASE = 'vd_text_diary';
@@ -145,7 +153,7 @@ export function getTextEntry(id: string): TextDiaryEntry | undefined {
  */
 export function updateTextEntry(
   id: string,
-  updates: Partial<Pick<TextDiaryEntry, 'title' | 'content' | 'locked' | 'entryDate'>>
+  updates: Partial<Pick<TextDiaryEntry, 'title' | 'content' | 'locked' | 'entryDate' | 'pinned' | 'color' | 'archived' | 'reminderDate'>>
 ) {
   const all = readAll();
   const idx = all.findIndex(e => e.id === id);

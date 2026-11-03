@@ -40,7 +40,9 @@ export default function LockedDiariesScreen({
 
   // Load entries when unlocked
   const loadEntries = useCallback(() => {
-    setLockedEntries(getLockedTextEntries());
+    const list = getLockedTextEntries();
+    list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    setLockedEntries(list);
   }, []);
 
   useEffect(() => {
@@ -310,6 +312,7 @@ export default function LockedDiariesScreen({
             >
               <div className="entry-header">
                 <span className="entry-date">
+                  {entry.pinned && <span style={{ marginRight: 5 }}>📌</span>}
                   📅 {entry.entryDate || entry.date}
                 </span>
                 <span className="locked-pill-tag">🔒 Encrypted</span>

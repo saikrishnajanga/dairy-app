@@ -33,6 +33,7 @@ export default function TextDiaryScreen({ onOpenEditor }: TextDiaryScreenProps =
     const list = search
       ? searchTextEntries(search, false)
       : getPublicTextEntries();
+    list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
     setEntries(list);
   }, [search]);
 
@@ -171,6 +172,7 @@ export default function TextDiaryScreen({ onOpenEditor }: TextDiaryScreenProps =
               >
                 <div className="entry-header">
                   <span className="entry-date">
+                    {entry.pinned && <span style={{ marginRight: 5 }}>📌</span>}
                     📅 {entry.entryDate || entry.date}
                   </span>
                   <button

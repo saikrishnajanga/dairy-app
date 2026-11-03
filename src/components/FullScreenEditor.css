@@ -1,0 +1,507 @@
+/* ═══════════════════════════════════════════════════════════
+   GOOGLE KEEP STYLE FULL-SCREEN NOTE EDITOR — CSS
+   Precision-crafted to match Google Keep on Android and Web:
+    - 100dvh full viewport layout
+    - Zero clutter above or below title
+    - Top bar: [←] Back | [📌] Pin | [🔔] Reminder | [📥] Archive
+    - Title: Large, bold, borderless
+    - Content: Distraction-free typography, checklists, smooth scroll
+    - Bottom bar: [+] Add | [🎨] Color | [A] Formatting | [⋮] Menu
+    - Mobile-first & 100% responsive
+   ═══════════════════════════════════════════════════════════ */
+
+.keep-editor-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Google Sans', Roboto, 'Segoe UI', Helvetica, Arial, sans-serif;
+  color: var(--keep-text-color, #e8eaed);
+  background-color: var(--keep-bg-color, #131418);
+  transition: background-color 0.25s ease, color 0.25s ease;
+  box-sizing: border-box;
+}
+
+/* ─── Top Bar (Google Keep Style) ─── */
+.keep-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  min-height: 52px;
+  flex-shrink: 0;
+  z-index: 20;
+  padding-top: max(8px, env(safe-area-inset-top, 8px));
+}
+
+.keep-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.keep-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.keep-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.9;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keep-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  opacity: 1;
+}
+
+.keep-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.keep-icon-btn.active {
+  color: #8ab4f8;
+  opacity: 1;
+}
+
+/* ─── Main Scrollable Note Area ─── */
+.keep-scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 18px 40px;
+  display: flex;
+  flex-direction: column;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.keep-editor-body {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+/* ─── Title Input (Clean, Borderless, Google Keep Style) ─── */
+.keep-title-input {
+  width: 100%;
+  border: none !important;
+  background: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+  font-size: clamp(21px, 5.5vw, 25px);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: inherit;
+  padding: 4px 0 12px 0;
+  margin: 0;
+  line-height: 1.3;
+  -webkit-appearance: none;
+  font-family: inherit;
+}
+
+.keep-title-input::placeholder {
+  color: inherit;
+  opacity: 0.45;
+  font-weight: 500;
+}
+
+/* ─── Subtle Chips Row (Reminders / Locked Badge) ─── */
+.keep-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: -4px 0 12px;
+}
+
+.keep-pill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.keep-pill-chip.locked {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.keep-chip-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+}
+
+.keep-chip-close:hover {
+  opacity: 1;
+}
+
+/* ─── Note Content Canvas (Full Height, Distraction-Free) ─── */
+.keep-content-canvas {
+  flex: 1;
+  min-height: calc(100dvh - 200px);
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  font-size: clamp(15.5px, 4vw, 17px);
+  line-height: 1.65;
+  color: inherit;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  padding-bottom: 60px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.keep-content-canvas:empty::before {
+  content: attr(data-placeholder);
+  color: inherit;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Elements inside Canvas */
+.keep-content-canvas p {
+  margin: 0 0 6px;
+  min-height: 1.45em;
+}
+
+.keep-content-canvas h1 {
+  font-size: clamp(22px, 5vw, 26px);
+  font-weight: 700;
+  margin: 16px 0 8px;
+  line-height: 1.25;
+}
+
+.keep-content-canvas h2 {
+  font-size: clamp(18px, 4.5vw, 21px);
+  font-weight: 700;
+  margin: 14px 0 6px;
+  line-height: 1.3;
+}
+
+.keep-content-canvas h3 {
+  font-size: clamp(16px, 4vw, 18px);
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+
+.keep-content-canvas ul,
+.keep-content-canvas ol {
+  margin: 0 0 10px 22px;
+  padding: 0;
+}
+
+.keep-content-canvas li {
+  margin-bottom: 4px;
+}
+
+.keep-content-canvas blockquote {
+  border-left: 3px solid #8ab4f8;
+  padding-left: 12px;
+  margin: 10px 0;
+  opacity: 0.85;
+  font-style: italic;
+}
+
+.keep-content-canvas img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 10px 0;
+}
+
+/* ─── Checkbox Items (Google Keep Style) ─── */
+.keep-checkbox-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 6px 0;
+  user-select: text;
+}
+
+.keep-checkbox-input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  opacity: 0.75;
+  border-radius: 3px;
+  margin-top: 3.5px;
+  flex-shrink: 0;
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: all 0.15s ease;
+  background: transparent;
+}
+
+.keep-checkbox-input:checked {
+  background: currentColor;
+  opacity: 1;
+}
+
+.keep-checkbox-input:checked::before {
+  content: "✔";
+  color: var(--keep-bg-color, #131418);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.keep-checkbox-text {
+  flex: 1;
+  outline: none;
+  transition: opacity 0.15s ease, text-decoration 0.15s ease;
+}
+
+.keep-checkbox-item.checked .keep-checkbox-text {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+/* ─── Bottom Bar (Docked at Bottom, Safe Area Protected) ─── */
+.keep-bottombar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  min-height: 48px;
+  flex-shrink: 0;
+  z-index: 20;
+  background: var(--keep-bg-color, #131418);
+  border-top: 1px solid rgba(128, 128, 128, 0.12);
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 6px));
+}
+
+.keep-bottom-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.keep-bottom-center {
+  font-size: 12px;
+  opacity: 0.65;
+  white-space: nowrap;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+}
+
+.keep-bottom-right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ─── Bottom Sheets & Menus (Google Keep Style) ─── */
+.keep-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 100000;
+  animation: keepFadeIn 0.15s ease-out;
+}
+
+.keep-bottom-sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  max-width: 500px;
+  margin: 0 auto;
+  background: var(--keep-bg-color, #1e1f24);
+  color: var(--keep-text-color, #e8eaed);
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+  padding: 16px 16px max(20px, env(safe-area-inset-bottom, 20px));
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+  z-index: 100001;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: keepSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: none;
+}
+
+.keep-sheet-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  opacity: 0.55;
+  padding: 4px 12px 8px;
+}
+
+.keep-sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keep-sheet-item:hover,
+.keep-sheet-item:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.keep-sheet-icon {
+  font-size: 20px;
+  width: 26px;
+  display: inline-flex;
+  justify-content: center;
+}
+
+/* ─── Color Palette Swatches (Google Keep Style) ─── */
+.keep-color-palette {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  padding: 10px 4px 4px;
+}
+
+.keep-color-bubble {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keep-color-bubble:hover {
+  transform: scale(1.1);
+}
+
+.keep-color-bubble.active {
+  border-color: #8ab4f8;
+  box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.4);
+}
+
+/* ─── Formatting Ribbon (Toggled via [A]) ─── */
+.keep-format-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.35);
+  border-top: 1px solid rgba(128, 128, 128, 0.15);
+  overflow-x: auto;
+  flex-shrink: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.keep-format-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 8px;
+  transition: background 0.12s ease;
+  flex-shrink: 0;
+}
+
+.keep-format-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.keep-format-btn.active {
+  background: rgba(138, 180, 248, 0.25);
+  color: #8ab4f8;
+}
+
+@keyframes keepFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes keepSlideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+/* ─── Small Screen Mobile Optimization ─── */
+@media (max-width: 480px) {
+  .keep-topbar {
+    padding: 6px 10px;
+  }
+  .keep-scroll-area {
+    padding: 8px 14px 30px;
+  }
+  .keep-bottombar {
+    padding: 4px 8px;
+  }
+  .keep-icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+  .keep-bottom-center {
+    font-size: 11px;
+  }
+}
