@@ -41,20 +41,22 @@ interface Props {
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 
 const FONT_FAMILIES = [
-  { label: 'Arial', value: 'Arial, sans-serif' },
-  { label: 'Times New Roman', value: "'Times New Roman', Times, serif" },
-  { label: 'Georgia', value: 'Georgia, serif' },
-  { label: 'Courier New', value: "'Courier New', Courier, monospace" },
-  { label: 'Verdana', value: 'Verdana, Geneva, sans-serif' },
-  { label: 'Trebuchet MS', value: "'Trebuchet MS', Helvetica, sans-serif" },
-  { label: 'Garamond', value: 'Garamond, serif' },
-  { label: 'Roboto', value: 'Roboto, sans-serif' },
+  { label: 'Arial', value: 'Arial' },
+  { label: 'Times New Roman', value: 'Times New Roman' },
+  { label: 'Georgia', value: 'Georgia' },
+  { label: 'Courier New', value: 'Courier New' },
+  { label: 'Verdana', value: 'Verdana' },
+  { label: 'Trebuchet MS', value: 'Trebuchet MS' },
+  { label: 'Garamond', value: 'Garamond' },
+  { label: 'Roboto', value: 'Roboto' },
+  { label: 'Impact', value: 'Impact' },
+  { label: 'Monospace', value: 'monospace' },
 ];
 
 const FONT_SIZES = ['8pt', '9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '20pt', '24pt', '30pt', '36pt', '48pt'];
 
 const TEXT_COLORS = [
-  '#000000', '#4b5563', '#1e3a8a', '#2563eb', '#0284c7',
+  '#fcf7ef', '#ffffff', '#000000', '#4b5563', '#1e3a8a', '#2563eb', '#0284c7',
   '#059669', '#d97706', '#dc2626', '#7c3aed', '#db2777',
 ];
 
@@ -77,7 +79,7 @@ export default function DocumentVaultEditor({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   // Formatting state
-  const [selectedFont, setSelectedFont] = useState('Arial, sans-serif');
+  const [selectedFont, setSelectedFont] = useState('Arial');
   const [selectedFontSize, setSelectedFontSize] = useState('11pt');
   const [selectedHeading, setSelectedHeading] = useState('p');
   const [showTextColorPicker, setShowTextColorPicker] = useState(false);
@@ -107,6 +109,37 @@ export default function DocumentVaultEditor({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedHtmlRef = useRef<string>('');
+  const savedRangeRef = useRef<Range | null>(null);
+
+  // Selection Preservation Helpers
+  const saveSelection = useCallback(() => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && editorRef.current?.contains(sel.anchorNode)) {
+      savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+    }
+  }, []);
+
+  const restoreSelection = useCallback(() => {
+    if (!savedRangeRef.current) return false;
+    const sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(savedRangeRef.current);
+      return true;
+    }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    const handleSelectionChange = () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && editorRef.current?.contains(sel.anchorNode)) {
+        savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+      }
+    };
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => document.removeEventListener('selectionchange', handleSelectionChange);
+  }, []);
 
   // Initial Content Load & Caret Placement at Top-Left
   useEffect(() => {
@@ -237,7 +270,7 @@ export default function DocumentVaultEditor({
     }, 0);
   };
 
-  // Execute rich text formatting command
+  // Execute rich text formatting command with selection restoration
   const execCmd = (command: string, value: string | undefined = undefined) => {
     if (isLocked) {
       showToast('🔒 Document is locked. Unlock to make edits.');
@@ -245,8 +278,159 @@ export default function DocumentVaultEditor({
     }
     if (!editorRef.current) return;
     editorRef.current.focus();
+    restoreSelection();
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+    } catch {}
     document.execCommand(command, false, value);
+    saveSelection();
     handleEditorInput();
+  };
+
+  // Precise Font Family Styler (Supports Times New Roman, Arial, etc.)
+  const applyFontFamily = (fontName: string) => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
+    setSelectedFont(fontName);
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    restoreSelection();
+
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+    } catch {}
+    document.execCommand('fontName', false, fontName);
+
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editorRef.current.contains(sel.anchorNode)) {
+      try {
+        const range = sel.getRangeAt(0);
+        const span = document.createElement('span');
+        span.style.fontFamily = `"${fontName}", serif`;
+        span.appendChild(range.extractContents());
+        range.insertNode(span);
+        const newRange = document.createRange();
+        newRange.selectNodeContents(span);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+      } catch {}
+    } else if (editorRef.current && (!editorRef.current.innerText.trim() || editorRef.current.innerHTML === '<p><br></p>')) {
+      editorRef.current.style.fontFamily = `"${fontName}", serif`;
+    }
+
+    saveSelection();
+    handleEditorInput();
+  };
+
+  // True Font Size Styler (Applies selected pt directly to span/range)
+  const applyFontSize = (sizeStr: string) => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
+    setSelectedFontSize(sizeStr);
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    restoreSelection();
+
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editorRef.current.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0);
+      try {
+        const span = document.createElement('span');
+        span.style.fontSize = sizeStr;
+        span.appendChild(range.extractContents());
+        range.insertNode(span);
+        const newRange = document.createRange();
+        newRange.selectNodeContents(span);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+      } catch {
+        document.execCommand('fontSize', false, '4');
+      }
+    } else if (editorRef.current && (!editorRef.current.innerText.trim() || editorRef.current.innerHTML === '<p><br></p>')) {
+      editorRef.current.style.fontSize = sizeStr;
+    } else {
+      try {
+        const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+        if (range) {
+          const span = document.createElement('span');
+          span.style.fontSize = sizeStr;
+          span.innerHTML = '&#8203;';
+          range.insertNode(span);
+          range.setStartAfter(span.firstChild!);
+          range.collapse(true);
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        }
+      } catch {}
+    }
+
+    saveSelection();
+    handleEditorInput();
+  };
+
+  // Heading & Block Formatter
+  const applyHeading = (headingTag: string) => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
+    setSelectedHeading(headingTag);
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    restoreSelection();
+
+    try {
+      document.execCommand('formatBlock', false, `<${headingTag}>`);
+    } catch {
+      try {
+        document.execCommand('formatBlock', false, headingTag);
+      } catch {}
+    }
+
+    saveSelection();
+    handleEditorInput();
+  };
+
+  // Text Color Applicator
+  const applyTextColor = (color: string) => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    restoreSelection();
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+    } catch {}
+    document.execCommand('foreColor', false, color);
+    saveSelection();
+    handleEditorInput();
+    setShowTextColorPicker(false);
+  };
+
+  // Text Highlight Applicator
+  const applyHighlightColor = (color: string) => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    restoreSelection();
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+    } catch {}
+    if (!document.execCommand('hiliteColor', false, color)) {
+      document.execCommand('backColor', false, color);
+    }
+    saveSelection();
+    handleEditorInput();
+    setShowHighlightPicker(false);
   };
 
   // Safe Document Saving Function
@@ -355,10 +539,16 @@ export default function DocumentVaultEditor({
 
   // Table Manipulation Controls
   const handleInsertTable = () => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
     if (!editorRef.current) return;
+    editorRef.current.focus();
+    restoreSelection();
     let tableHtml = '<table style="width:100%; border-collapse:collapse; margin:16px 0;"><thead><tr>';
     for (let c = 0; c < tableCols; c++) {
-      tableHtml += `<th style="border:1px solid #cbd5e1; padding:8px 12px; background:#f1f5f9;">Header ${c + 1}</th>`;
+      tableHtml += `<th style="border:1px solid #cbd5e1; padding:8px 12px; background:rgba(128,128,128,0.15);">Header ${c + 1}</th>`;
     }
     tableHtml += '</tr></thead><tbody>';
     for (let r = 0; r < tableRows - 1; r++) {
@@ -372,6 +562,7 @@ export default function DocumentVaultEditor({
 
     document.execCommand('insertHTML', false, tableHtml);
     setShowTableModal(false);
+    saveSelection();
     handleEditorInput();
   };
 
@@ -432,14 +623,22 @@ export default function DocumentVaultEditor({
 
   // Image Upload Insertion
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = reader.result as string;
+      if (!editorRef.current) return;
+      editorRef.current.focus();
+      restoreSelection();
       const imgHtml = `<p><img src="${dataUrl}" style="max-width:100%; height:auto; border-radius:4px; margin:12px 0;" alt="Inserted Document Image" /></p><p><br></p>`;
       document.execCommand('insertHTML', false, imgHtml);
+      saveSelection();
       handleEditorInput();
     };
     reader.readAsDataURL(file);
@@ -448,10 +647,18 @@ export default function DocumentVaultEditor({
 
   // Insert Hyperlink Dialog
   const handleInsertLink = () => {
+    if (isLocked) {
+      showToast('🔒 Document is locked. Unlock to make edits.');
+      return;
+    }
     const url = prompt('Enter URL for link (e.g. https://example.com):');
     if (!url) return;
     const cleanUrl = url.startsWith('http') ? url : `https://${url}`;
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    restoreSelection();
     document.execCommand('createLink', false, cleanUrl);
+    saveSelection();
     handleEditorInput();
   };
 
@@ -693,6 +900,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('undo')}
             title="Undo (Ctrl+Z)"
           >
@@ -701,6 +909,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('redo')}
             title="Redo (Ctrl+Y)"
           >
@@ -713,6 +922,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void handleClipboard('cut')}
             title="Cut Selected Text (Ctrl+X)"
           >
@@ -721,6 +931,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void handleClipboard('copy')}
             title="Copy Selected Text (Ctrl+C)"
           >
@@ -729,6 +940,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void handleClipboard('paste')}
             title="Paste at Cursor (Ctrl+V)"
           >
@@ -742,8 +954,7 @@ export default function DocumentVaultEditor({
             className="doc-ribbon-select"
             value={selectedFont}
             onChange={(e) => {
-              setSelectedFont(e.target.value);
-              execCmd('fontName', e.target.value);
+              applyFontFamily(e.target.value);
             }}
             title="Font Family"
           >
@@ -759,9 +970,7 @@ export default function DocumentVaultEditor({
             className="doc-ribbon-select"
             value={selectedFontSize}
             onChange={(e) => {
-              setSelectedFontSize(e.target.value);
-              // Map pt to font size command or wrap in span
-              execCmd('fontSize', '3');
+              applyFontSize(e.target.value);
             }}
             title="Font Size"
             style={{ width: '70px' }}
@@ -778,8 +987,7 @@ export default function DocumentVaultEditor({
             className="doc-ribbon-select"
             value={selectedHeading}
             onChange={(e) => {
-              setSelectedHeading(e.target.value);
-              execCmd('formatBlock', `<${e.target.value}>`);
+              applyHeading(e.target.value);
             }}
             title="Paragraph Style"
           >
@@ -797,6 +1005,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('bold')}
             title="Bold (Ctrl+B)"
             style={{ fontWeight: 800 }}
@@ -806,6 +1015,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('italic')}
             title="Italic (Ctrl+I)"
             style={{ fontStyle: 'italic' }}
@@ -815,6 +1025,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('underline')}
             title="Underline (Ctrl+U)"
             style={{ textDecoration: 'underline' }}
@@ -824,6 +1035,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('strikeThrough')}
             title="Strikethrough"
             style={{ textDecoration: 'line-through' }}
@@ -836,6 +1048,7 @@ export default function DocumentVaultEditor({
             <button
               type="button"
               className="doc-ribbon-btn"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setShowTextColorPicker(!showTextColorPicker)}
               title="Text Color"
               style={{ fontWeight: 700, borderBottom: '3px solid #2563eb' }}
@@ -849,11 +1062,9 @@ export default function DocumentVaultEditor({
                     key={c}
                     type="button"
                     className="doc-color-circle"
-                    style={{ backgroundColor: c }}
-                    onClick={() => {
-                      execCmd('foreColor', c);
-                      setShowTextColorPicker(false);
-                    }}
+                    style={{ backgroundColor: c, border: c === '#ffffff' || c === '#fcf7ef' ? '1px solid #94a3b8' : undefined }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyTextColor(c)}
                   />
                 ))}
               </div>
@@ -865,6 +1076,7 @@ export default function DocumentVaultEditor({
             <button
               type="button"
               className="doc-ribbon-btn"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setShowHighlightPicker(!showHighlightPicker)}
               title="Highlight Color"
               style={{ background: '#fef08a', color: '#1f2937' }}
@@ -879,10 +1091,8 @@ export default function DocumentVaultEditor({
                     type="button"
                     className="doc-color-circle"
                     style={{ backgroundColor: c, border: c === 'transparent' ? '1px dashed #94a3b8' : undefined }}
-                    onClick={() => {
-                      execCmd('hiliteColor', c);
-                      setShowHighlightPicker(false);
-                    }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyHighlightColor(c)}
                   />
                 ))}
               </div>
@@ -895,6 +1105,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('justifyLeft')}
             title="Align Left"
           >
@@ -903,6 +1114,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('justifyCenter')}
             title="Align Center"
           >
@@ -911,6 +1123,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('justifyRight')}
             title="Align Right"
           >
@@ -919,6 +1132,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('justifyFull')}
             title="Justify"
           >
@@ -932,6 +1146,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('insertUnorderedList')}
             title="Bulleted List"
           >
@@ -940,6 +1155,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('insertOrderedList')}
             title="Numbered List"
           >
@@ -948,6 +1164,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('outdent')}
             title="Decrease Indent"
           >
@@ -956,6 +1173,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('indent')}
             title="Increase Indent"
           >
@@ -968,6 +1186,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShowTableModal(true)}
             title="Insert Table"
             style={{ gap: '4px' }}
@@ -987,6 +1206,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => imageInputRef.current?.click()}
             title="Insert Image from device"
             style={{ gap: '4px' }}
@@ -999,6 +1219,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={handleInsertLink}
             title="Insert Link"
           >
@@ -1009,6 +1230,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('insertHorizontalRule')}
             title="Horizontal Line"
           >
@@ -1019,6 +1241,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               const breakHtml = '<div class="doc-page-break" style="page-break-after:always; border-top:2px dashed #cbd5e1; margin:28px 0; text-align:center; color:#94a3b8; font-size:11px; user-select:none;">--- Page Break ---</div><p><br></p>';
               document.execCommand('insertHTML', false, breakHtml);
@@ -1033,6 +1256,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               const dateStr = new Date().toLocaleDateString([], {
                 month: 'short',
@@ -1053,6 +1277,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className={`doc-ribbon-btn ${hasHeader ? 'active' : ''}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setHasHeader(!hasHeader)}
             title="Toggle Document Header"
           >
@@ -1061,6 +1286,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className={`doc-ribbon-btn ${hasFooter ? 'active' : ''}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setHasFooter(!hasFooter)}
             title="Toggle Document Footer"
           >
@@ -1073,6 +1299,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className="doc-ribbon-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => execCmd('removeFormat')}
             title="Clear Formatting"
           >
@@ -1083,6 +1310,7 @@ export default function DocumentVaultEditor({
           <button
             type="button"
             className={`doc-ribbon-btn ${isFindOpen ? 'active' : ''}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               setIsReplaceMode(false);
               setIsFindOpen(!isFindOpen);
@@ -1203,11 +1431,16 @@ export default function DocumentVaultEditor({
               suppressContentEditableWarning
               onInput={isLocked ? undefined : handleEditorInput}
               onPaste={isLocked ? (e) => e.preventDefault() : handleEditorPaste}
+              onKeyUp={saveSelection}
+              onMouseUp={saveSelection}
+              onTouchEnd={saveSelection}
               style={{
                 minHeight: '750px',
                 outline: 'none',
                 textAlign: 'left',
                 direction: 'ltr',
+                color: 'var(--doc-page-text, #fcf7ef)',
+                caretColor: 'var(--doc-accent, #f59e0b)',
                 opacity: isLocked ? 0.95 : 1,
                 cursor: isLocked ? 'default' : 'text',
               }}

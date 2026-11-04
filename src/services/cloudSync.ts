@@ -134,10 +134,30 @@ export async function pullFromCloud(): Promise<boolean> {
   }
 }
 
+const pendingOfflineKeys = new Set<string>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    setSyncState('saving');
+    if (pendingOfflineKeys.size > 0) {
+      const keysToSync = Array.from(pendingOfflineKeys);
+      pendingOfflineKeys.clear();
+      void Promise.all(keysToSync.map((k) => pushKey(k)));
+    } else {
+      void pushAllToCloud();
+    }
+  });
+
+  window.addEventListener('offline', () => {
+    setSyncState('offline');
+  });
+}
+
 async function pushKey(base: string): Promise<void> {
   const target = syncTarget();
   if (!target) return;
   if (!navigator.onLine) {
+    pendingOfflineKeys.add(base);
     setSyncState('offline');
     return;
   }

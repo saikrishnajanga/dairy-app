@@ -666,9 +666,12 @@
 
 .doc-page-canvas p,
 .doc-page-canvas div,
-.doc-page-canvas span,
 .doc-page-canvas li {
-  color: var(--doc-page-text) !important;
+  color: var(--doc-page-text);
+}
+
+.doc-page-canvas span:not([style*="color"]) {
+  color: inherit;
 }
 
 .doc-page-canvas p {
