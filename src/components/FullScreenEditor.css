@@ -38,12 +38,20 @@
   flex-shrink: 0;
   z-index: 20;
   padding-top: max(8px, env(safe-area-inset-top, 8px));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .keep-topbar-left {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+}
+
+.keep-topbar-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: inherit;
 }
 
 .keep-topbar-right {
@@ -317,6 +325,22 @@
   gap: 2px;
 }
 
+.keep-format-a-icon {
+  font-size: 17px;
+  font-weight: 700;
+  font-family: Georgia, serif;
+  line-height: 1;
+  border-bottom: 2px solid currentColor;
+  padding-bottom: 1px;
+}
+
+.keep-bottom-sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 6px;
+}
+
 .keep-bottom-center {
   font-size: 12px;
   opacity: 0.65;
@@ -370,14 +394,104 @@
   font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
-  opacity: 0.55;
-  padding: 4px 12px 8px;
+  letter-spacing: 0.7px;
+  opacity: 0.6;
+  padding: 4px 12px 10px;
+}
+
+.keep-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  margin: -4px auto 10px;
+}
+
+.keep-options-sheet {
+  padding-top: 14px;
+  gap: 0;
+}
+
+.keep-option-row {
+  padding: 13px 12px;
+  border-radius: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 14px;
+}
+
+.keep-option-row:last-child {
+  border-bottom: none;
+}
+
+.keep-option-icon {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.keep-option-icon.red {
+  color: #ef4444;
+}
+
+.keep-option-icon.neutral {
+  color: #cbd5e1;
+}
+
+.keep-option-icon.amber {
+  color: #fbbf24;
+}
+
+.keep-option-icon.cream {
+  color: #f3e8c8;
+}
+
+.keep-option-doc-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.keep-option-doc-badge.word {
+  background: #2563eb;
+  font-size: 13px;
+}
+
+.keep-option-doc-badge.pdf {
+  background: #dc2626;
+  font-size: 8.5px;
+  letter-spacing: -0.02em;
+}
+
+.keep-option-info-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  font-style: italic;
+  font-family: Georgia, serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .keep-sheet-item {
+  width: 100%;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 14px;
   padding: 12px 14px;
   border-radius: 12px;
@@ -390,6 +504,7 @@
   text-align: left;
   transition: background 0.15s ease;
   -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
 }
 
 .keep-sheet-item:hover,

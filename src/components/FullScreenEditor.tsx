@@ -483,7 +483,7 @@ export default function FullScreenEditor({
       role="region"
       aria-label="Google Keep Style Note Editor"
     >
-      {/* ─── Top Bar (Google Keep Style) ─── */}
+      {/* ─── Top Bar (Google Keep / Reference Diary Style) ─── */}
       <header className="keep-topbar">
         <div className="keep-topbar-left">
           <button
@@ -494,9 +494,10 @@ export default function FullScreenEditor({
             aria-label="Back"
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
+              <path d="M15 18l-6-6 6-6" />
             </svg>
           </button>
+          <span className="keep-topbar-title">{isLocked ? 'Locked Vault' : 'Diary'}</span>
         </div>
 
         <div className="keep-topbar-right">
@@ -508,7 +509,7 @@ export default function FullScreenEditor({
             title={isPinned ? 'Unpin note' : 'Pin note'}
             aria-label="Pin Note"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill={isPinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill={isPinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="17" x2="12" y2="22" />
               <path d="M5 17h14v-2l-3-3V5a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v7l-3 3v2z" />
             </svg>
@@ -522,7 +523,7 @@ export default function FullScreenEditor({
             title="Add reminder"
             aria-label="Reminder"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill={hasReminder ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill={hasReminder ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
               <path d="M13.73 21a2 2 0 0 1-3.46 0" />
             </svg>
@@ -536,10 +537,29 @@ export default function FullScreenEditor({
             title={isArchived ? 'Unarchive note' : 'Archive note'}
             aria-label="Archive"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill={isArchived ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill={isArchived ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="21 8 21 21 3 21 3 8" />
               <rect x="1" y="3" width="22" height="5" />
               <line x1="10" y1="12" x2="14" y2="12" />
+            </svg>
+          </button>
+
+          {/* Quick Top-Right Note Options Trigger */}
+          <button
+            type="button"
+            className="keep-icon-btn"
+            onClick={() => {
+              setShowMoreMenu(true);
+              setShowAddSheet(false);
+              setShowColorSheet(false);
+            }}
+            title="Note options"
+            aria-label="Note options"
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="5" r="1" />
+              <circle cx="12" cy="12" r="1" />
+              <circle cx="12" cy="19" r="1" />
             </svg>
           </button>
         </div>
@@ -693,8 +713,10 @@ export default function FullScreenEditor({
             title="Text formatting"
             aria-label="Text Formatting"
           >
-            <span style={{ fontSize: '18px', fontWeight: 700, fontFamily: 'serif' }}>A</span>
+            <span className="keep-format-a-icon">A</span>
           </button>
+
+          <span className="keep-bottom-sep" aria-hidden="true" />
         </div>
 
         {/* Center: "Edited 8:06 PM" / Save Status */}
@@ -729,6 +751,7 @@ export default function FullScreenEditor({
         <>
           <div className="keep-sheet-backdrop" onClick={() => setShowAddSheet(false)} />
           <div className="keep-bottom-sheet">
+            <div className="keep-sheet-handle" aria-hidden="true" />
             <div className="keep-sheet-title">Add to note</div>
 
             <button type="button" className="keep-sheet-item" onClick={handleInsertChecklist}>
@@ -783,6 +806,7 @@ export default function FullScreenEditor({
         <>
           <div className="keep-sheet-backdrop" onClick={() => setShowColorSheet(false)} />
           <div className="keep-bottom-sheet">
+            <div className="keep-sheet-handle" aria-hidden="true" />
             <div className="keep-sheet-title">Note Color</div>
             <div className="keep-color-palette">
               {KEEP_COLORS.map((c) => (
@@ -809,60 +833,85 @@ export default function FullScreenEditor({
         </>
       )}
 
-      {/* ─── [⋮] Three-Dots More Menu Sheet ─── */}
+      {/* ─── [⋮] Three-Dots More Menu Sheet (Matches Reference UI) ─── */}
       {showMoreMenu && (
         <>
           <div className="keep-sheet-backdrop" onClick={() => setShowMoreMenu(false)} />
-          <div className="keep-bottom-sheet">
-            <div className="keep-sheet-title">Note Options</div>
+          <div className="keep-bottom-sheet keep-options-sheet">
+            <div className="keep-sheet-handle" aria-hidden="true" />
+            <div className="keep-sheet-title">NOTE OPTIONS</div>
 
             <button
               type="button"
-              className="keep-sheet-item"
+              className="keep-sheet-item keep-option-row"
               onClick={() => {
                 setShowMoreMenu(false);
                 setShowConfirmDelete(true);
               }}
-              style={{ color: '#f87171' }}
             >
-              <span className="keep-sheet-icon">🗑️</span>
+              <span className="keep-option-icon red" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
+                </svg>
+              </span>
               <span>Delete note</span>
             </button>
 
-            <button type="button" className="keep-sheet-item" onClick={handleMakeCopy}>
-              <span className="keep-sheet-icon">⎘</span>
+            <button type="button" className="keep-sheet-item keep-option-row" onClick={handleMakeCopy}>
+              <span className="keep-option-icon neutral" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              </span>
               <span>Make a copy</span>
             </button>
 
-            <button type="button" className="keep-sheet-item" onClick={handleToggleLock}>
-              <span className="keep-sheet-icon">{isLocked ? '🔓' : '🔒'}</span>
+            <button type="button" className="keep-sheet-item keep-option-row" onClick={handleToggleLock}>
+              <span className="keep-option-icon amber" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                  {isLocked ? (
+                    <path d="M12 1a5 5 0 0 0-5 5v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H9V6a3 3 0 0 1 5.9-.8 1 1 0 1 0 1.93-.5A5 5 0 0 0 12 1z" />
+                  ) : (
+                    <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2z" />
+                  )}
+                </svg>
+              </span>
               <span>{isLocked ? 'Unlock note (Move to Normal Notes)' : 'Lock note (Move to Locked Vault)'}</span>
             </button>
 
-            <button type="button" className="keep-sheet-item" onClick={handleCopyText}>
-              <span className="keep-sheet-icon">📋</span>
+            <button type="button" className="keep-sheet-item keep-option-row" onClick={handleCopyText}>
+              <span className="keep-option-icon cream" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+                </svg>
+              </span>
               <span>Copy full text</span>
             </button>
 
-            <button type="button" className="keep-sheet-item" onClick={handleExportWord}>
-              <span className="keep-sheet-icon">📄</span>
+            <button type="button" className="keep-sheet-item keep-option-row" onClick={handleExportWord}>
+              <span className="keep-option-doc-badge word" aria-hidden="true">W</span>
               <span>Export as Word (.docx)</span>
             </button>
 
-            <button type="button" className="keep-sheet-item" onClick={handleExportPdf}>
-              <span className="keep-sheet-icon">📑</span>
+            <button type="button" className="keep-sheet-item keep-option-row" onClick={handleExportPdf}>
+              <span className="keep-option-doc-badge pdf" aria-hidden="true">PDF</span>
               <span>Export as PDF</span>
             </button>
 
             <button
               type="button"
-              className="keep-sheet-item"
+              className="keep-sheet-item keep-option-row"
               onClick={() => {
                 setShowMoreMenu(false);
                 setShowDetailsModal(true);
               }}
             >
-              <span className="keep-sheet-icon">ℹ️</span>
+              <span className="keep-option-info-badge" aria-hidden="true">i</span>
               <span>Note details ({wordCount} words)</span>
             </button>
           </div>

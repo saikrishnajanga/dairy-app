@@ -313,13 +313,13 @@ export default function ProfileScreen({
 
   return (
     <div className="tab-content profile-screen">
-      {/* Header */}
-      <div className="profile-header-banner">
-        <button type="button" className="action-btn back-btn" onClick={onBack}>
-          ← Back
-        </button>
-        <h2 className="profile-screen-title">Account & Settings</h2>
-      </div>
+        {/* Header */}
+        <div className="profile-header-banner">
+          <button type="button" className="action-btn back-btn" onClick={onBack}>
+            ← Back
+          </button>
+          <h2 className="profile-screen-title">Account &amp; Settings</h2>
+        </div>
 
       <div className="profile-content-container">
         {/* User Profile Card */}
@@ -523,57 +523,65 @@ export default function ProfileScreen({
           </div>
         )}
 
-        {/* Change Password & Security Section */}
-        <div className="profile-section-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-            <div>
-              <h4 className="profile-card-title">🔑 Change Password & Security</h4>
-              <p className="profile-card-desc">
-                {isCloudAccount
-                  ? `Set or update password for ${authAccount?.email} to log in with Email & Password.`
-                  : 'Set or update your personal diary password / lock PIN.'}
-              </p>
+        {/* Security Section */}
+        <div className="profile-section-card security-card">
+          <div className="profile-section-head">
+            <div className="profile-section-head-left">
+              <span className="profile-section-badge-icon security" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
+                </svg>
+              </span>
+              <div>
+                <h4 className="profile-card-title">Security</h4>
+                <p className="profile-card-desc" style={{ margin: '2px 0 0' }}>
+                  Keep your diary safe and secure
+                </p>
+              </div>
             </div>
             <span className={`security-mode-badge ${isCloudAccount ? 'cloud' : 'local'}`}>
-              {isCloudAccount ? '☁️ Cloud Account' : hasLocalPin ? '🔒 PIN Active' : '🔓 Unlocked'}
+              {isCloudAccount ? '☁️ Cloud' : hasLocalPin ? '🔒 PIN Active' : '🔓 Unlocked'}
             </span>
           </div>
 
-          <div className="security-actions-list">
-            {/* Change Password Dropdown Button */}
+          <div className="security-list-group">
+            {/* Email / Password Row */}
             <button
               type="button"
-              className="action-btn-row"
+              className={`security-list-row ${showPasswordChange ? 'expanded' : ''}`}
               onClick={() => {
                 hapticTap();
                 setShowPasswordChange(!showPasswordChange);
                 setPassError('');
                 setPassSuccess('');
               }}
-              style={{
-                borderColor: showPasswordChange ? 'var(--primary)' : undefined,
-                background: showPasswordChange ? 'var(--surface-hover)' : undefined,
-              }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontSize: '17px' }}>🔑</span>
-                <span style={{ fontWeight: 700 }}>
-                  {isCloudAccount
-                    ? 'Set / Change Email Account Password'
-                    : hasLocalPin
-                    ? 'Change Profile Password / PIN'
-                    : 'Set Profile Password / PIN'}
+              <span className="security-row-icon blue" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <path d="m3 7 9 6 9-6" />
+                </svg>
+              </span>
+              <span className="security-row-text">
+                <span className="security-row-title">
+                  {isCloudAccount ? 'Email / Password' : hasLocalPin ? 'Profile PIN / Password' : 'Set PIN / Password'}
                 </span>
-              </div>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                {showPasswordChange ? '▲ Close' : '▼ Expand'}
+                <span className="security-row-sub">
+                  {isCloudAccount
+                    ? 'Change your email or password'
+                    : hasLocalPin
+                    ? 'Update your local profile PIN'
+                    : 'Protect this profile with a PIN'}
+                </span>
+              </span>
+              <span className="security-row-chevron" aria-hidden="true">
+                {showPasswordChange ? '⌄' : '›'}
               </span>
             </button>
 
             {/* Expandable Password Form */}
             {showPasswordChange && (
               <form onSubmit={handlePasswordChange} className="password-change-form">
-                {/* Informative message for Google-signed in users */}
                 {isCloudAccount && (
                   <div
                     style={{
@@ -615,7 +623,6 @@ export default function ProfileScreen({
                   </div>
                 )}
 
-                {/* Current PIN/Password if local profile has PIN */}
                 {hasLocalPin && !isCloudAccount && (
                   <div className="profile-input-group">
                     <label className="profile-input-label">Current PIN / Password</label>
@@ -640,7 +647,6 @@ export default function ProfileScreen({
                   </div>
                 )}
 
-                {/* New Password Input */}
                 <div className="profile-input-group">
                   <label className="profile-input-label">
                     {isCloudAccount ? 'New Password (min 6 characters)' : 'New PIN / Password (min 4 characters)'}
@@ -674,7 +680,6 @@ export default function ProfileScreen({
                   )}
                 </div>
 
-                {/* Confirm New Password Input */}
                 <div className="profile-input-group">
                   <label className="profile-input-label">Confirm New Password</label>
                   <div className="password-input-row">
@@ -707,7 +712,6 @@ export default function ProfileScreen({
                     {passBusy ? 'Updating…' : isCloudAccount ? '✓ Set Account Password' : '✓ Update Password'}
                   </button>
 
-                  {/* Remove PIN button for local profiles */}
                   {hasLocalPin && !isCloudAccount && (
                     <button
                       type="button"
@@ -719,7 +723,6 @@ export default function ProfileScreen({
                     </button>
                   )}
 
-                  {/* Forgot Password Reset Email for Cloud accounts */}
                   {isCloudAccount && (
                     <button
                       type="button"
@@ -738,41 +741,62 @@ export default function ProfileScreen({
             {/* App Lock & Master PIN */}
             <button
               type="button"
-              className="action-btn-row"
+              className="security-list-row"
               onClick={() => {
                 hapticTap();
                 setShowPrivacySettings(true);
               }}
             >
-              <span>🔒 App Lock & Master PIN Settings</span>
-              <span>⚙️</span>
+              <span className="security-row-icon amber" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2z" />
+                </svg>
+              </span>
+              <span className="security-row-text">
+                <span className="security-row-title">App Lock &amp; Master PIN</span>
+                <span className="security-row-sub">Lock your app with PIN</span>
+              </span>
+              <span className="security-row-chevron" aria-hidden="true">›</span>
             </button>
 
             {/* Full Diary Backup Export */}
             <button
               type="button"
-              className="action-btn-row"
+              className="security-list-row"
               onClick={handleBackupExport}
             >
-              <span>💾 Export Full Diary Data Backup (JSON)</span>
-              <DownloadIcon size={16} />
+              <span className="security-row-icon green" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+                  <path d="M12 12v5" />
+                  <path d="m10 15 2 2 2-2" />
+                </svg>
+              </span>
+              <span className="security-row-text">
+                <span className="security-row-title">Export Full Diary Data Backup (JSON)</span>
+                <span className="security-row-sub">Backup your diary data</span>
+              </span>
+              <span className="security-row-chevron" aria-hidden="true">›</span>
             </button>
 
             {/* Recycle Bin / Trash (30-Day Recovery) */}
             {onNavigateToTrash && (
               <button
                 type="button"
-                className="action-btn-row"
+                className="security-list-row"
                 onClick={() => {
                   hapticTap();
                   onNavigateToTrash();
                 }}
               >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <TrashIcon size={16} color="var(--danger)" />
-                  <span>Recycle Bin (Recover Deleted Items)</span>
+                <span className="security-row-icon red" aria-hidden="true">
+                  <TrashIcon size={17} color="currentColor" />
                 </span>
-                <span>→</span>
+                <span className="security-row-text">
+                  <span className="security-row-title">Recycle Bin</span>
+                  <span className="security-row-sub">Recover deleted items</span>
+                </span>
+                <span className="security-row-chevron" aria-hidden="true">›</span>
               </button>
             )}
 
@@ -780,44 +804,78 @@ export default function ProfileScreen({
             {onSwitchProfile && (
               <button
                 type="button"
-                className="action-btn-row"
+                className="security-list-row"
                 onClick={() => {
                   hapticTap();
                   onSwitchProfile();
                 }}
               >
-                <span>👥 Switch / Manage On-Device Profiles</span>
-                <span>⇄</span>
+                <span className="security-row-icon sky" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg>
+                </span>
+                <span className="security-row-text">
+                  <span className="security-row-title">Manage On-Device Profiles</span>
+                  <span className="security-row-sub">Switch or manage profiles</span>
+                </span>
+                <span className="security-row-chevron" aria-hidden="true">›</span>
               </button>
             )}
           </div>
         </div>
 
         {/* Theme and Atmosphere Customization */}
-        <div className="profile-section-card">
-          <h4 className="profile-card-title">🎨 Appearance & Atmosphere</h4>
-          <p className="profile-card-desc">
-            Personalize your journal ambiance. Themes update the entire app instantly.
-          </p>
+        <div className="profile-section-card appearance-card">
+          <div className="profile-section-head">
+            <div className="profile-section-head-left">
+              <span className="profile-section-badge-icon palette" aria-hidden="true">🎨</span>
+              <div>
+                <h4 className="profile-card-title">Appearance</h4>
+                <p className="profile-card-desc" style={{ margin: '2px 0 0' }}>
+                  Customize the app look and feel
+                </p>
+              </div>
+            </div>
+          </div>
 
           <div className="appearance-controls-group">
             <div className="appearance-toggle-row">
-              <div>
+              <div className="appearance-theme-left">
+                <span className="appearance-sun-icon" aria-hidden="true">☀️</span>
                 <span className="appearance-label">Theme Mode</span>
-                <p className="appearance-sublabel">
-                  {theme === 'dark' ? 'Dark Cosmos (OLED friendly)' : 'Warm Daylight Paper'}
-                </p>
               </div>
-              <button
-                type="button"
-                className="action-btn theme-toggle-btn"
-                onClick={() => {
-                  hapticTap();
-                  onThemeToggle();
-                }}
-              >
-                {theme === 'dark' ? '☀️ Switch to Light' : '🌙 Switch to Dark'}
-              </button>
+              <div className="theme-segmented-control" role="group" aria-label="Theme Mode">
+                <button
+                  type="button"
+                  className={`theme-seg-btn ${theme === 'light' ? 'active' : ''}`}
+                  onClick={() => {
+                    if (theme !== 'light') {
+                      hapticTap();
+                      onThemeToggle();
+                    }
+                  }}
+                >
+                  <span>☀️</span>
+                  <span>Light</span>
+                </button>
+                <button
+                  type="button"
+                  className={`theme-seg-btn ${theme === 'dark' ? 'active' : ''}`}
+                  onClick={() => {
+                    if (theme !== 'dark') {
+                      hapticTap();
+                      onThemeToggle();
+                    }
+                  }}
+                >
+                  <span>🌙</span>
+                  <span>Dark</span>
+                </button>
+              </div>
             </div>
 
             <div className="palette-selection-row">
