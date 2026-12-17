@@ -866,7 +866,7 @@ export default function DocumentsScreen({ showToast }: Props) {
           <div className="empty-desc">
             Create a blank document with our Google Docs editor, or upload Word & PDF documents.
           </div>
-          <div style={{ display: 'flex', gap: '12px', marginTop: 18, justifyContent: 'center' }}>
+          <div style={{ display: 'flex', gap: '12px', marginTop: 18, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="action-btn primary"

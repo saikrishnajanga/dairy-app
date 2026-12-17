@@ -1474,21 +1474,21 @@ export default function DocumentVaultEditor({
 
       {/* ─── Bottom Status Bar ─── */}
       <footer className="doc-editor-statusbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        <div className="doc-statusbar-left">
           <span>
             <strong>{wordCount}</strong> words
           </span>
           <span>•</span>
           <span>
-            <strong>{charCount}</strong> characters
+            <strong>{charCount}</strong> chars
           </span>
-          <span>•</span>
-          <span>
+          <span className="doc-statusbar-readtime">•</span>
+          <span className="doc-statusbar-readtime">
             ~{Math.max(1, Math.ceil(wordCount / 200))} min read
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div className="doc-statusbar-right">
           <span>Page 1 of 1</span>
           <span>•</span>
           <span>100% standard layout</span>

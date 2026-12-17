@@ -927,6 +927,20 @@
   flex-shrink: 0;
 }
 
+.doc-statusbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.doc-statusbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
 /* ─── Template Dropdown Menu & Mobile Backdrop ─── */
 .doc-template-dropdown-menu {
   position: absolute;
@@ -1312,6 +1326,17 @@
     flex-wrap: nowrap;
     gap: 8px;
   }
+
+  .doc-statusbar-left {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 600px) {
+  .doc-statusbar-right,
+  .doc-statusbar-readtime {
+    display: none;
+  }
 }
 
 @media (max-width: 480px) {
@@ -1319,7 +1344,38 @@
     grid-template-columns: 1fr;
   }
 
-  .doc-editor-statusbar div:last-child {
+  .doc-editor-topbar {
+    padding: max(6px, env(safe-area-inset-top, 6px)) 8px 6px;
+    gap: 4px;
+  }
+
+  .doc-title-input {
+    min-width: 72px;
+    font-size: 13px;
+  }
+
+  .doc-topbar-right .doc-ribbon-btn {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 5px !important;
+  }
+
+  .doc-star-btn {
+    padding: 2px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 380px) {
+  .doc-back-btn span:last-child {
+    display: none;
+  }
+
+  .doc-back-btn {
+    padding: 5px 7px;
+  }
+
+  .doc-save-status-pill {
     display: none;
   }
 }
